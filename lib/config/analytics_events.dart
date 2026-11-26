@@ -154,6 +154,16 @@ class AnalyticsEvents {
   /// 매장 목록 정렬 변경
   static const AnalyticsEvent affiliateSortClick = AnalyticsEvent._('affiliate_sort_click');
 
+  // ===== 지도 홈 =====
+  /// 지도 마커 탭 (restaurant_id, benefit: coupon|stamp|none)
+  static const AnalyticsEvent mapMarkerClick = AnalyticsEvent._('map_marker_click');
+  /// 마커 미리보기 카드 탭 → 상세
+  static const AnalyticsEvent mapPreviewClick = AnalyticsEvent._('map_preview_click');
+  /// 지도 홈 하단 시트 탭 전환 (tab: restaurants|wallet)
+  static const AnalyticsEvent homeSheetTabClick = AnalyticsEvent._('home_sheet_tab_click');
+  /// 현재 위치 버튼 (granted: 위치를 받았는지)
+  static const AnalyticsEvent mapLocateClick = AnalyticsEvent._('map_locate_click');
+
   // ===== 홈 배너 · 블록 =====
   // 아래 넷은 2026-09 까지 **문자열로만** 찍혀 상수 목록에 없었다. 그래서 이
   // 파일을 「찍는 것의 목록」으로 믿을 수 없었다(수집 점검 0924).

@@ -14,10 +14,18 @@ import 'package:new1/wallet/stamp_tab.dart';
 
 /// 내 지갑: 마일리지 히어로 + 쿠폰/스탬프/마일리지 3탭 컨테이너 (스펙 7.1)
 class WalletScreen extends StatefulWidget {
-  const WalletScreen({super.key, this.onRequestTab});
+  const WalletScreen({
+    super.key,
+    this.onGoToRestaurants,
+    this.embedded = false,
+  });
 
-  /// 하단 탭 전환 요청 (0: 홈, 1: 대학가 근처 식당)
-  final ValueChanged<int>? onRequestTab;
+  /// '식당 보러 가기' 요청. 지도 홈에서는 시트를 식당 탭으로 바꾼다.
+  /// 없으면 지도 홈의 식당 시트를 연다.
+  final VoidCallback? onGoToRestaurants;
+
+  /// true면 지도 홈 하단 시트 안에 들어간다(Scaffold·상태바 영역 없음).
+  final bool embedded;
 
   @override
   State<WalletScreen> createState() => _WalletScreenState();
@@ -39,9 +47,8 @@ class _WalletScreenState extends State<WalletScreen>
     // 시연 빌드에서 특정 탭부터 열 수 있게: --dart-define=DEMO_TAB=1 (0 쿠폰/1 스탬프/2 마일리지)
     final pending = DeepLinkService.instance.pendingWalletTab.value;
     const demoTab = int.fromEnvironment('DEMO_TAB');
-    final initial = (pending != null && pending >= 0 && pending <= 2)
-        ? pending
-        : demoTab;
+    final initial =
+        (pending != null && pending >= 0 && pending <= 2) ? pending : demoTab;
     if (pending != null) {
       DeepLinkService.instance.pendingWalletTab.value = null;
     }
@@ -53,7 +60,8 @@ class _WalletScreenState extends State<WalletScreen>
     DeepLinkService.instance.pendingWalletTab.addListener(_onPendingWalletTab);
     // 지갑 안쪽 탭을 화면 ID(wallet.coupon · wallet.stamp · wallet.mileage)로 남긴다.
     _tabController.addListener(_logWalletTabScreen);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _logWalletTabScreen(force: true));
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => _logWalletTabScreen(force: true));
     _loadSummary();
     _loadRaffleSchedule();
   }
@@ -77,8 +85,8 @@ class _WalletScreenState extends State<WalletScreen>
   Future<void> _loadRaffleSchedule() async {
     final prefs = await SharedPreferences.getInstance();
     if (mounted) {
-      setState(() => _scheduleCollapsed =
-          prefs.getBool(_scheduleCollapsedKey) ?? true);
+      setState(() =>
+          _scheduleCollapsed = prefs.getBool(_scheduleCollapsedKey) ?? true);
     }
     await MasterContent.loadRaffleSchedule();
     if (mounted) setState(() {});
@@ -126,17 +134,27 @@ class _WalletScreenState extends State<WalletScreen>
 
   @override
   void dispose() {
-    DeepLinkService.instance.pendingWalletTab.removeListener(_onPendingWalletTab);
+    DeepLinkService.instance.pendingWalletTab
+        .removeListener(_onPendingWalletTab);
     _tabController.dispose();
     super.dispose();
   }
 
   void _goToAffiliateTab() {
-    widget.onRequestTab?.call(1);
+    final handler = widget.onGoToRestaurants;
+    if (handler != null) {
+      handler();
+    } else {
+      DeepLinkService.instance.openRestaurants();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final body = _buildBody();
+    if (widget.embedded) {
+      return ColoredBox(color: const Color(0xFFF9FAFB), child: body);
+    }
     return Scaffold(
       backgroundColor: const Color(0xFFF9FAFB),
       appBar: AppBar(
@@ -146,61 +164,65 @@ class _WalletScreenState extends State<WalletScreen>
         elevation: 0,
         toolbarHeight: 0,
       ),
-      body: Column(
-        children: [
-          TabBar(
+      body: body,
+    );
+  }
+
+  Widget _buildBody() {
+    return Column(
+      children: [
+        TabBar(
+          controller: _tabController,
+          labelColor: const Color(0xFF172133),
+          unselectedLabelColor: const Color(0xFF9CA3AF),
+          indicatorColor: const Color(0xFF312E81),
+          indicatorWeight: 2.5,
+          labelStyle: const TextStyle(
+            fontFamily: 'Pretendard',
+            fontWeight: FontWeight.w700,
+            fontSize: 14,
+          ),
+          unselectedLabelStyle: const TextStyle(
+            fontFamily: 'Pretendard',
+            fontWeight: FontWeight.w500,
+            fontSize: 14,
+          ),
+          tabs: [
+            _buildTab('쿠폰', _overview?.usableCoupons),
+            _buildTab('스탬프', _overview?.activeStampStores),
+            const Tab(text: '마일리지'),
+          ],
+        ),
+        Expanded(
+          child: TabBarView(
             controller: _tabController,
-            labelColor: const Color(0xFF172133),
-            unselectedLabelColor: const Color(0xFF9CA3AF),
-            indicatorColor: const Color(0xFF312E81),
-            indicatorWeight: 2.5,
-            labelStyle: const TextStyle(
-              fontFamily: 'Pretendard',
-              fontWeight: FontWeight.w700,
-              fontSize: 14,
-            ),
-            unselectedLabelStyle: const TextStyle(
-              fontFamily: 'Pretendard',
-              fontWeight: FontWeight.w500,
-              fontSize: 14,
-            ),
-            tabs: [
-              _buildTab('쿠폰', _overview?.usableCoupons),
-              _buildTab('스탬프', _overview?.activeStampStores),
-              const Tab(text: '마일리지'),
+            children: [
+              CouponListScreen(
+                source: 'wallet',
+                embedded: true,
+                onGoToAffiliate: _goToAffiliateTab,
+              ),
+              StampTab(onGoToAffiliate: _goToAffiliateTab),
+              // 마일리지 탭 = 응모 일정 → 상점(잔액·식사권 응모) → 내 응모 현황 → 최근 내역.
+              MileageShopScreen(
+                embedded: true,
+                initialSummary: _summary,
+                header: MasterContent.raffleSchedule.enabled
+                    ? _buildRaffleSchedule(MasterContent.raffleSchedule)
+                    : null,
+                footer: MileageHistorySection(
+                  key: ValueKey(_historyVersion),
+                ),
+                onRefresh: _refreshMileageTab,
+                onEntered: () {
+                  _reloadHistory();
+                  _loadSummary();
+                },
+              ),
             ],
           ),
-          Expanded(
-            child: TabBarView(
-              controller: _tabController,
-              children: [
-                CouponListScreen(
-                  source: 'wallet',
-                  embedded: true,
-                  onGoToAffiliate: _goToAffiliateTab,
-                ),
-                StampTab(onGoToAffiliate: _goToAffiliateTab),
-                // 마일리지 탭 = 응모 일정 → 상점(잔액·식사권 응모) → 내 응모 현황 → 최근 내역.
-                MileageShopScreen(
-                  embedded: true,
-                  initialSummary: _summary,
-                  header: MasterContent.raffleSchedule.enabled
-                      ? _buildRaffleSchedule(MasterContent.raffleSchedule)
-                      : null,
-                  footer: MileageHistorySection(
-                    key: ValueKey(_historyVersion),
-                  ),
-                  onRefresh: _refreshMileageTab,
-                  onEntered: () {
-                    _reloadHistory();
-                    _loadSummary();
-                  },
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -306,8 +328,8 @@ class _WalletScreenState extends State<WalletScreen>
           InkWell(
             onTap: _toggleSchedule,
             child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                  16, 14, 12, _scheduleCollapsed ? 14 : 10),
+              padding:
+                  EdgeInsets.fromLTRB(16, 14, 12, _scheduleCollapsed ? 14 : 10),
               child: Row(
                 children: [
                   const Icon(Icons.event_note_rounded,

@@ -3,8 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import 'package:new1/affiliate_benefits_screen.dart';
-import 'package:new1/wallet/wallet_screen.dart';
+import 'package:new1/map_home/map_home_screen.dart';
 import 'home.dart';
 import 'my.dart';
 import 'package:new1/services/api_client.dart';
@@ -24,9 +23,14 @@ class MainAppScreen extends StatefulWidget {
 }
 
 class _MainAppScreenState extends State<MainAppScreen> with WidgetsBindingObserver {
-  // 시연 빌드에서 시작 탭 지정: --dart-define=DEMO_NAV=2 (0 홈/1 식당/2 내 지갑/3 마이페이지)
-  int _selectedIndex = const int.fromEnvironment('DEMO_NAV');
-  static const List<String> _tabNames = <String>['home', 'affiliate', 'wallet', 'my'];
+  // 하단 탭: 이벤트(예전 홈) / 지도 홈(가운데, 기본) / MY. 번호는 [AppTab].
+  // 시연 빌드에서 시작 탭 지정: --dart-define=DEMO_NAV=0 (0 이벤트/1 지도 홈/2 MY)
+  int _selectedIndex =
+      const int.fromEnvironment('DEMO_NAV', defaultValue: AppTab.home);
+  static const List<String> _tabNames = <String>['event', 'home_map', 'my'];
+
+  /// 지도 홈은 한 번 열면 살려 둔다 — 지도·시트 위치·필터가 탭을 오가도 유지되게.
+  bool _mapHomeBuilt = false;
   StreamSubscription<int>? _deepLinkTabSub;
   StreamSubscription<DeepLinkTarget>? _deepLinkTargetSub;
 
@@ -120,11 +124,10 @@ class _MainAppScreenState extends State<MainAppScreen> with WidgetsBindingObserv
 
   void _logTabView(int index) {
     // 탭은 라우트가 아니라 자동 screen_view 가 없다. 화면 ID 로 직접 남긴다.
-    // 지갑(2)은 안쪽 탭(쿠폰·스탬프·마일리지)이 따로 남기므로 여기서는 건너뛴다.
+    // 지도 홈은 시트 안 탭(식당·내 지갑)까지 스스로 남긴다.
     const tabScreens = {
-      0: ScreenIds.home,
-      1: ScreenIds.storeList,
-      3: ScreenIds.my,
+      AppTab.event: ScreenIds.event,
+      AppTab.my: ScreenIds.my,
     };
     final screenId = tabScreens[index];
     if (screenId != null) AnalyticsLogger.logScreen(screenId);
@@ -139,19 +142,47 @@ class _MainAppScreenState extends State<MainAppScreen> with WidgetsBindingObserv
     );
   }
 
-  Widget _buildCurrentScreen() {
+  /// 이벤트·MY 는 예전처럼 탭에 들어올 때마다 새로 그린다(들어올 때 새 데이터).
+  Widget _buildSideScreen() {
     switch (_selectedIndex) {
-      case 0:
+      case AppTab.event:
         return const HomeContent();
-      case 1:
-        return const AffiliateBenefitsScreen();
-      case 2:
-        return WalletScreen(onRequestTab: _onItemTapped);
-      case 3:
+      case AppTab.my:
         return const MyScreen();
       default:
-        return const HomeContent();
+        return const SizedBox.shrink();
     }
+  }
+
+  /// 지도 홈은 상태바 뒤까지 지도를 깐다(SafeArea 없음). 다른 탭은 그 위에 덮는다.
+  Widget _buildBody() {
+    final onMapHome = _selectedIndex == AppTab.home;
+    if (onMapHome) _mapHomeBuilt = true;
+    return Stack(
+      children: [
+        if (_mapHomeBuilt)
+          Positioned.fill(
+            child: Offstage(
+              offstage: !onMapHome,
+              child: TickerMode(
+                enabled: onMapHome,
+                child: const MapHomeScreen(),
+              ),
+            ),
+          ),
+        if (!onMapHome)
+          Positioned.fill(
+            child: ColoredBox(
+              color: Colors.white,
+              child: SafeArea(
+                top: true,
+                bottom: false,
+                child: _buildSideScreen(),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   Widget _navIcon(String assetPath, Color color) {
@@ -185,27 +216,24 @@ class _MainAppScreenState extends State<MainAppScreen> with WidgetsBindingObserv
 
     return Scaffold(
       extendBody: true,
-      body: SafeArea(
-        top: true,
-        bottom: false,
-        child: _buildCurrentScreen(),
-      ),
+      // 지도 홈은 키보드가 올라와도 지도·시트 비율을 그대로 둔다(검색창은 맨 위라 가리지 않는다).
+      resizeToAvoidBottomInset: _selectedIndex != AppTab.home,
+      body: _buildBody(),
       bottomNavigationBar: LiquidGlassBottomBar(
+        // 탭이 셋이라 좌우 폭을 줄였다.
+        widthFactor: 0.72,
+        maxWidth: 400,
         tabs: const [
           LiquidGlassTab(
+            label: '이벤트',
+            assetPath: 'assets/images/nav_event.svg',
+          ),
+          LiquidGlassTab(
             label: '홈',
-            assetPath: 'assets/images/home.svg',
+            assetPath: 'assets/images/nav_map.svg',
           ),
           LiquidGlassTab(
-            label: '식당',
-            assetPath: 'assets/images/fork.svg',
-          ),
-          LiquidGlassTab(
-            label: '내 지갑',
-            assetPath: 'assets/images/coupon.svg',
-          ),
-          LiquidGlassTab(
-            label: '마이페이지',
+            label: 'MY',
             assetPath: 'assets/images/my.svg',
           ),
         ],

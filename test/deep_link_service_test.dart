@@ -8,7 +8,8 @@ void main() {
         'https://cgc-knu.github.io/wouldulike_deeplink/?type=restaurants',
       ),
     );
-    expect(target?.tabIndex, 1);
+    expect(target?.tabIndex, AppTab.home);
+    expect(target?.homeSheetTab, HomeSheetTab.restaurants);
     expect(target?.screen, DeepLinkScreen.restaurants);
     expect(target?.restaurantId, isNull);
   });
@@ -40,7 +41,8 @@ void main() {
     final target = resolveWouldUlikeDeepLink(
       Uri.parse('https://cgc-knu.github.io/wouldulike_deeplink/?type=coupons'),
     );
-    expect(target?.tabIndex, 2);
+    expect(target?.tabIndex, AppTab.home);
+    expect(target?.homeSheetTab, HomeSheetTab.wallet);
     expect(target?.walletTabIndex, 0);
   });
 

@@ -14,6 +14,13 @@
             "program": "lib/main.dart"
         },
         {
+            "name": "new1 (경북대 위치 고정)",
+            "request": "launch",
+            "type": "dart",
+            "program": "lib/main.dart",
+            "toolArgs": ["--dart-define=DEV_LOCATION=35.8888,128.6103"]
+        },
+        {
             "name": "new1 (profile)",
             "request": "launch",
             "type": "dart",

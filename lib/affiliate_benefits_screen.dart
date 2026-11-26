@@ -16,6 +16,8 @@ import 'package:new1/utils/analytics_logger.dart';
 import 'package:new1/utils/impression_tracker.dart';
 
 import 'data/campus_options.dart';
+import 'map_home/restaurant_filter_controller.dart';
+import 'utils/location_helper.dart';
 import 'models/coupon_benefits_summary.dart';
 import 'services/demo_wallet.dart';
 import 'services/affiliate_service.dart';
@@ -69,7 +71,20 @@ class AffiliateBenefitsScreen extends StatefulWidget {
     super.key,
     this.appBarTitle,
     this.lockFavoritesOnly = false,
+    this.filterController,
+    this.scrollController,
+    this.embedded = false,
   });
+
+  /// 지도 홈과 필터를 같이 쓰려면 넘긴다. 없으면 화면이 자기 컨트롤러를 만든다.
+  final RestaurantFilterController? filterController;
+
+  /// 지도 홈 하단 시트의 스크롤 컨트롤러. 목록을 끌면 시트도 같이 움직인다.
+  final ScrollController? scrollController;
+
+  /// true면 지도 홈 시트 안에 들어간다 — 검색·카테고리·쿠폰/스탬프/찜 칩은 지도 위에 있고
+  /// 여기서는 대학가·정렬 줄과 목록만 그린다. Scaffold 도 없다.
+  final bool embedded;
 
   /// null이면 메인 탭용(투명·타이틀 없음), 값이 있으면 뒤로가기 있는 일반 화면으로 표시.
   final String? appBarTitle;
@@ -146,16 +161,6 @@ String _categoryKeyOf(String category) {
   return MasterContent.normalize(category, unknownAsEtc: false);
 }
 
-enum _RestaurantSort {
-  benefit('받은 혜택 많은 순'),
-  stampSoon('스탬프 적립 임박순'),
-  name('이름순');
-
-  const _RestaurantSort(this.label);
-
-  final String label;
-}
-
 class _CouponCounts {
   final int issued;
   final int redeemed;
@@ -189,23 +194,48 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
   int? _nextGeneralOffset;
   String? _error;
   bool _requiresLogin = false;
-  String _selectedCategory = 'ALL';
-  /// 대학가(상권) 필터. 로그인 사용자는 저장된 campus로 기본 선택된다.
-  String _selectedCampus = kCampusFilterAll;
-  // 필터/정렬: 거리·영업시간 데이터가 API에 없어 쿠폰·스탬프 보유 여부로만 거른다.
-  bool _couponOnly = false;
-  bool _stampOnly = false;
+  // 필터·정렬 상태는 [RestaurantFilterController]에 둔다 — 지도 홈에서는 지도 위 칩과
+  // 마커가 같은 값을 본다. 아래 getter/setter 는 기존 코드가 그대로 읽고 쓰게 하는 통로다.
+  RestaurantFilterController? _ownFilters;
+  RestaurantFilterController get _filters =>
+      widget.filterController ??
+      (_ownFilters ??= RestaurantFilterController(
+          favoriteOnly: widget.lockFavoritesOnly));
 
-  /// 정렬 드롭다운의 '찜한 식당만' 항목. 정렬이 아니라 필터라 별도 상태로 둔다.
-  bool _favoriteOnly = false;
-  _RestaurantSort _sortMode = _RestaurantSort.benefit;
-  List<String> _categories = const ['ALL'];
+  String get _selectedCategory => _filters.category;
+  set _selectedCategory(String value) => _filters.category = value;
+
+  /// 대학가(상권) 필터. 로그인 사용자는 저장된 campus로 기본 선택된다.
+  String get _selectedCampus => _filters.campus;
+  set _selectedCampus(String value) => _filters.campus = value;
+
+  bool get _couponOnly => _filters.couponOnly;
+  set _couponOnly(bool value) => _filters.couponOnly = value;
+  bool get _stampOnly => _filters.stampOnly;
+  set _stampOnly(bool value) => _filters.stampOnly = value;
+
+  /// '찜한 식당만'. 정렬 드롭다운에서 빼서 따로 켜고 끄는 칩이 됐다.
+  bool get _favoriteOnly => _filters.favoriteOnly;
+  set _favoriteOnly(bool value) => _filters.favoriteOnly = value;
+  RestaurantSort get _sortMode => _filters.sort;
+  set _sortMode(RestaurantSort value) => _filters.sort = value;
+  List<String> get _categories => _filters.categories;
+  set _categories(List<String> value) => _filters.setCategories(value);
+  String get _searchQuery => _filters.searchQuery;
+  set _searchQuery(String value) => _filters.searchQuery = value;
+
+  /// 마지막으로 서버에 요청한 검색어·대학가. 필터 변경 중 이 둘이 바뀌면 다시 불러온다.
+  String? _lastLoadedQuery;
+  String? _lastLoadedCampus;
+  bool _initializingCampus = false;
+
   bool _isOpeningDetail = false;
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
-  final ScrollController _scrollController = ScrollController();
+  final ScrollController _ownScrollController = ScrollController();
+  ScrollController get _scrollController =>
+      widget.scrollController ?? _ownScrollController;
   Timer? _searchDebounce;
-  String _searchQuery = '';
 
   /// 스크롤을 내리면 카테고리 줄을 접어 카드가 더 보이게 한다.
   bool _categoryCollapsed = false;
@@ -222,6 +252,8 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
     if (widget.lockFavoritesOnly) {
       _favoriteOnly = true;
     }
+    _filters.addListener(_onFiltersChanged);
+    _filters.detailRequest.addListener(_onDetailRequest);
     _scrollController.addListener(_handleScroll);
     _searchFocusNode.addListener(() => setState(() {}));
     DeepLinkService.instance.pendingRestaurantId
@@ -236,20 +268,70 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
   /// 깜빡임이 없다.)
   Future<void> _initializeCampusThenLoad() async {
     setState(() => _isLoading = true);
-    final savedCampus = await _loadSavedCampusOverride();
-    if (!mounted) return;
-    if (savedCampus != null) {
-      // 사용자가 드롭다운에서 이미 한 번 고른 적이 있으면 그 선택을 그대로 우선한다.
-      _selectedCampus = savedCampus;
-    } else {
-      final profile = await UserService.fetchCurrentUserProfile();
+    _initializingCampus = true;
+    try {
+      final savedCampus = await _loadSavedCampusOverride();
       if (!mounted) return;
-      final campus = profile?['campus']?.toString();
-      if (isKnownCampus(campus)) {
-        _selectedCampus = campus!;
+      if (savedCampus != null) {
+        // 사용자가 드롭다운에서 이미 한 번 고른 적이 있으면 그 선택을 그대로 우선한다.
+        _selectedCampus = savedCampus;
+      } else {
+        final profile = await UserService.fetchCurrentUserProfile();
+        if (!mounted) return;
+        final campus = profile?['campus']?.toString();
+        if (isKnownCampus(campus)) {
+          _selectedCampus = campus!;
+        }
       }
+    } finally {
+      _initializingCampus = false;
     }
     await _load();
+  }
+
+  /// 필터가 바뀌었다(지도 위 칩·검색창 또는 이 화면의 드롭다운).
+  /// 대학가·검색어는 서버에서 다시 받아야 하고, 나머지는 받은 목록을 다시 거르기만 한다.
+  void _onFiltersChanged() {
+    if (!mounted) return;
+    if (_initializingCampus || _lastLoadedCampus == null) {
+      setState(() {});
+      return;
+    }
+    if (_selectedCampus != _lastLoadedCampus) {
+      _searchDebounce?.cancel();
+      _load();
+      return;
+    }
+    if (_searchQuery != _lastLoadedQuery) {
+      final value = _searchQuery;
+      _searchDebounce?.cancel();
+      _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+        if (!mounted) return;
+        _load().then((_) => _logSearchSubmit(value));
+      });
+    }
+    setState(() {});
+  }
+
+  /// 지도(마커·미리보기 카드)에서 상세 열기 요청.
+  void _onDetailRequest() {
+    final id = _filters.detailRequest.value;
+    if (id == null) return;
+    final restaurant =
+        _affiliateRestaurants.where((r) => r.id == id).firstOrNull;
+    if (restaurant == null) return;
+    _filters.detailRequest.value = null;
+    _openRestaurantDetail(restaurant, listName: 'map');
+  }
+
+  @override
+  void didUpdateWidget(covariant AffiliateBenefitsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scrollController != widget.scrollController) {
+      (oldWidget.scrollController ?? _ownScrollController)
+          .removeListener(_handleScroll);
+      _scrollController.addListener(_handleScroll);
+    }
   }
 
   /// 드롭다운에서 직접 고른 적 있는 대학가('전체' 포함)를 기기에서 읽는다.
@@ -274,7 +356,11 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
     DeepLinkService.instance.pendingQrVisitCoupon
         .removeListener(_handleQrVisitCoupon);
     _searchDebounce?.cancel();
-    _scrollController.dispose();
+    _filters.removeListener(_onFiltersChanged);
+    _filters.detailRequest.removeListener(_onDetailRequest);
+    _scrollController.removeListener(_handleScroll);
+    _ownScrollController.dispose();
+    _ownFilters?.dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
@@ -330,6 +416,8 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
   }
 
   Future<void> _load() async {
+    _lastLoadedQuery = _searchQuery;
+    _lastLoadedCampus = _selectedCampus;
     setState(() {
       _isLoading = true;
       _error = null;
@@ -381,10 +469,8 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
         _couponCounts = _buildCouponCounts(issuedCoupons);
         _couponCountsDetailed = _buildDetailedCouponCounts(allCoupons);
         _stampStatuses = {};
+        // 없는 카테고리가 골라져 있으면 setCategories 가 '전체'로 되돌린다.
         _categories = _sortCategories(categories);
-        if (!_categories.contains(_selectedCategory)) {
-          _selectedCategory = 'ALL';
-        }
         _favoriteAffiliateRestaurantIds = favoriteState.$1;
         _favoriteGeneralRestaurantKeys = favoriteState.$2;
         _favoriteGeneralSnapshots = favoriteState.$3;
@@ -768,6 +854,8 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
       campus: restaurant.campus,
       couponBenefitsSummary: restaurant.couponBenefitsSummary,
       promotionText: restaurant.promotionText,
+      lat: restaurant.lat,
+      lng: restaurant.lng,
     );
   }
 
@@ -812,7 +900,21 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
 
   void _sortAffiliates(List<AffiliateRestaurantSummary> list) {
     switch (_sortMode) {
-      case _RestaurantSort.benefit:
+      case RestaurantSort.distance:
+        final here = _filters.userLocation;
+        if (here == null) {
+          list.sort((a, b) => a.name.compareTo(b.name));
+          break;
+        }
+        double distanceOf(AffiliateRestaurantSummary r) => r.hasCoordinates
+            ? LocationHelper.distanceMeters(here, LatLon(r.lat!, r.lng!))
+            : double.infinity;
+        list.sort((a, b) {
+          final byDistance = distanceOf(a).compareTo(distanceOf(b));
+          if (byDistance != 0) return byDistance;
+          return a.name.compareTo(b.name);
+        });
+      case RestaurantSort.benefit:
         list.sort((a, b) {
           final byCoupon =
               _usableCouponCount(b.id).compareTo(_usableCouponCount(a.id));
@@ -821,13 +923,13 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
           if (byStamp != 0) return byStamp;
           return a.name.compareTo(b.name);
         });
-      case _RestaurantSort.stampSoon:
+      case RestaurantSort.stampSoon:
         list.sort((a, b) {
           final byStamp = _stampsToReward(a).compareTo(_stampsToReward(b));
           if (byStamp != 0) return byStamp;
           return a.name.compareTo(b.name);
         });
-      case _RestaurantSort.name:
+      case RestaurantSort.name:
         list.sort((a, b) => a.name.compareTo(b.name));
     }
   }
@@ -905,21 +1007,17 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
         'from_category': _selectedCategory,
       },
     );
-    setState(() => _selectedCategory = category);
+    _selectedCategory = category;
   }
 
+  /// 입력 중 — 검색어만 바꾸면 [_onFiltersChanged]가 350ms 뒤에 불러온다.
   void _handleSearchChanged(String value) {
-    setState(() => _searchQuery = value);
-    _searchDebounce?.cancel();
-    _searchDebounce = Timer(const Duration(milliseconds: 350), () {
-      if (!mounted) return;
-      _load().then((_) => _logSearchSubmit(value));
-    });
+    _searchQuery = value;
   }
 
   void _handleSearchSubmitted(String value) {
+    _searchQuery = value;
     _searchDebounce?.cancel();
-    setState(() => _searchQuery = value);
     _load().then((_) => _logSearchSubmit(value));
   }
 
@@ -1203,6 +1301,7 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
   Future<void> _openRestaurantDetail(
     AffiliateRestaurantSummary restaurant, {
     int? position,
+    String? listName,
   }) async {
     if (_isOpeningDetail) return;
     // list_name·position 은 노출 이벤트와 **붙이기 위해** 싣는다. 이게 없으면
@@ -1217,7 +1316,10 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
         AnalyticsEvents.paramCategory: restaurant.category,
         AnalyticsEvents.paramZone: restaurant.zone,
         if (position != null) AnalyticsEvents.paramPosition: position,
-        if (position != null) AnalyticsEvents.paramListName: 'affiliate',
+        if (listName != null)
+          AnalyticsEvents.paramListName: listName
+        else if (position != null)
+          AnalyticsEvents.paramListName: 'affiliate',
       },
     );
     setState(() => _isOpeningDetail = true);
@@ -1286,6 +1388,10 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    if (widget.filterController != null) {
+      _scheduleMapStoresPublish();
+    }
+    if (widget.embedded) return _buildEmbedded(theme);
 
     final appBar = widget.appBarTitle != null
         ? AppBar(
@@ -1365,6 +1471,86 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  /// 지도 홈 시트 안. 시트가 스크롤 컨트롤러를 넘겨주므로 목록을 끌면 시트가 같이 움직인다.
+  /// 당겨서 새로고침은 시트를 내리는 동작과 겹쳐 빼고, 대학가를 다시 고르거나 검색하면 새로 받는다.
+  Widget _buildEmbedded(ThemeData theme) {
+    final slivers = _error != null
+        ? <Widget>[
+            SliverToBoxAdapter(child: _buildListHeaderRow()),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+                child: Column(
+                  children: [
+                    Text(
+                      '식당 목록을 불러오지 못했어요.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: const Color(0xFF4B5563),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    OutlinedButton(
+                      onPressed: _load,
+                      child: const Text('다시 시도'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ]
+        : _buildRestaurantSlivers();
+    return ColoredBox(
+      color: Colors.white,
+      child: CustomScrollView(
+        controller: _scrollController,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        slivers: slivers,
+      ),
+    );
+  }
+
+  /// 지도 마커용 결과를 컨트롤러에 내보낸다. build 안에서 바로 알리면 지도 쪽이
+  /// 같은 프레임에 setState 를 부르게 되므로 프레임이 끝난 뒤에 보낸다.
+  bool _mapPublishScheduled = false;
+
+  void _scheduleMapStoresPublish() {
+    if (_mapPublishScheduled) return;
+    _mapPublishScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _mapPublishScheduled = false;
+      if (!mounted) return;
+      final stores = <MapStore>[];
+      for (final r in _filteredAffiliateRestaurants) {
+        if (!r.hasCoordinates) continue;
+        final status = _stampStatuses[r.id];
+        stores.add(MapStore(
+          restaurant: r,
+          usableCoupons: _requiresLogin ? 0 : _usableCouponCount(r.id),
+          stampCurrent:
+              _requiresLogin ? 0 : (status?.current ?? r.stampCurrent),
+          stampTarget: status?.boardLength ?? r.stampTarget,
+          isFavorite: _isFavoriteAffiliateRestaurant(r.id),
+          categoryLabel: _resolveCategoryMeta(
+            _normalizedCategoryForState(r.category),
+          ).label,
+        ));
+      }
+      _filters.setStores(stores);
+    });
+  }
+
+  /// 목록 카드에 붙일 거리 문구. 위치나 좌표를 모르면 null.
+  String? _distanceLabelFor(AffiliateRestaurantSummary restaurant) {
+    final here = _filters.userLocation;
+    if (here == null || !restaurant.hasCoordinates) return null;
+    return LocationHelper.formatDistance(
+      LocationHelper.distanceMeters(
+          here, LatLon(restaurant.lat!, restaurant.lng!)),
     );
   }
 
@@ -1452,18 +1638,20 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
 
     return <Widget>[
       SliverPadding(
-        padding: const EdgeInsets.only(top: 16),
+        padding: EdgeInsets.only(top: widget.embedded ? 0 : 16),
         sliver: SliverList(
           delegate: SliverChildListDelegate.fixed([
-            _buildRestaurantSearchBar(),
-            const SizedBox(height: 14),
-            _buildCategoryFilter(),
-            const SizedBox(height: 12),
-            _buildFilterChips(),
-            // 대학가 드롭다운은 '내 혜택이 있는 곳' 줄 오른쪽 끝에 항상 둔다.
-            // 로딩/결과 0건 상태에서도 여기서 대학가를 바로 바꿀 수 있어야 하므로
-            // isLoading·isEmpty 분기 밖(항상 렌더링되는 자리)에 둔다.
-            _buildAffiliateSectionHeaderRow(affiliates),
+            // 지도 홈에서는 검색·카테고리·쿠폰/스탬프/찜 칩이 지도 위에 있다.
+            if (!widget.embedded) ...[
+              _buildRestaurantSearchBar(),
+              const SizedBox(height: 14),
+              _buildCategoryFilter(),
+              const SizedBox(height: 12),
+              _buildFilterChips(),
+            ],
+            // 대학가(왼쪽)·정렬(오른쪽) 줄. 로딩/결과 0건 상태에서도 여기서 대학가를
+            // 바로 바꿀 수 있어야 하므로 isLoading·isEmpty 분기 밖에 둔다.
+            _buildListHeaderRow(),
             if (_isLoading)
               _buildSkeletonList()
             else if (isEmpty)
@@ -1550,7 +1738,7 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
   }
 
   String _campusFilterLabel(String value) =>
-      value == kCampusFilterAll ? '전체' : value;
+      value == kCampusFilterAll ? '전체 대학가' : value;
 
   /// '내 혜택이 있는 곳' 줄 오른쪽 끝에 놓이는 대학가(상권) 드롭다운.
   /// 로그인 사용자는 저장된 campus가 기본 선택된다.
@@ -1568,9 +1756,9 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
           AnalyticsEvents.affiliateCampusFilterClick,
           parameters: {AnalyticsEvents.paramCampus: value},
         );
-        setState(() => _selectedCampus = value);
+        // 대학가가 바뀌면 [_onFiltersChanged]가 목록을 다시 불러오고, 지도는 그 상권으로 간다.
+        _filters.pickCampus(value);
         _persistSelectedCampus(value);
-        _load();
       },
       itemBuilder: (context) => [
         for (final value in options)
@@ -1603,6 +1791,7 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
       child: _buildFilterChip(
         label: _campusFilterLabel(_selectedCampus),
         selected: _selectedCampus != kCampusFilterAll,
+        icon: Icons.school_outlined,
         trailingIcon: Icons.keyboard_arrow_down_rounded,
         onTap: null,
       ),
@@ -1642,10 +1831,28 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
               setState(() => _stampOnly = !_stampOnly);
             },
           ),
-          const SizedBox(width: 7),
-          _buildSortDropdown(),
+          if (!widget.lockFavoritesOnly) ...[
+            const SizedBox(width: 7),
+            _buildFavoriteToggleChip(),
+          ],
         ],
       ),
+    );
+  }
+
+  /// '찜한 식당' on/off. 예전엔 정렬 드롭다운 맨 위 항목이었다.
+  Widget _buildFavoriteToggleChip() {
+    return _buildFilterChip(
+      label: _favoriteCount > 0 ? '찜 $_favoriteCount' : '찜',
+      selected: _favoriteOnly,
+      icon: _favoriteOnly ? Icons.favorite_rounded : Icons.favorite_border,
+      onTap: () {
+        AnalyticsLogger.logEvent(
+          AnalyticsEvents.affiliateFilterClick,
+          parameters: {'filter': 'favorite_only', 'enabled': !_favoriteOnly},
+        );
+        _favoriteOnly = !_favoriteOnly;
+      },
     );
   }
 
@@ -1715,84 +1922,26 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
       _favoriteGeneralRestaurantKeys.length;
 
   /// 정렬 선택. 칩 아래에 붙는 드롭다운 메뉴 (바텀시트 대신).
-  /// 맨 위 '찜한 식당만'은 정렬이 아니라 필터라, 값 타입을 Object로 두고 분기한다.
+  /// '가까운 순'은 위치를 알 때만 보인다.
   Widget _buildSortDropdown() {
-    const favoriteMenuValue = 'favorite_only';
-    return PopupMenuButton<Object>(
+    final sorts = _filters.availableSorts;
+    return PopupMenuButton<RestaurantSort>(
       offset: const Offset(0, 36),
       color: Colors.white,
       elevation: 3,
       position: PopupMenuPosition.under,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       onSelected: (value) {
-        if (value == favoriteMenuValue) {
-          if (widget.lockFavoritesOnly) return;
-          AnalyticsLogger.logEvent(
-            AnalyticsEvents.affiliateFilterClick,
-            parameters: {
-              'filter': 'favorite_only',
-              'enabled': !_favoriteOnly,
-            },
-          );
-          setState(() => _favoriteOnly = !_favoriteOnly);
-          return;
-        }
-        if (value is! _RestaurantSort || value == _sortMode) return;
+        if (value == _sortMode) return;
         AnalyticsLogger.logEvent(
           AnalyticsEvents.affiliateSortClick,
           parameters: {'sort': value.name},
         );
-        setState(() => _sortMode = value);
+        _sortMode = value;
       },
       itemBuilder: (context) => [
-        if (!widget.lockFavoritesOnly) ...[
-          PopupMenuItem<Object>(
-            value: favoriteMenuValue,
-            height: 42,
-            child: Row(
-              children: [
-                Icon(
-                  _favoriteOnly ? Icons.favorite_rounded : Icons.favorite_border,
-                  size: 17,
-                  color: _favoriteOnly
-                      ? const Color(0xFF4F46E5)
-                      : const Color(0xFF9CA3AF),
-                ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Text(
-                    '찜한 식당만',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight:
-                          _favoriteOnly ? FontWeight.w700 : FontWeight.w500,
-                      color: _favoriteOnly
-                          ? const Color(0xFF4F46E5)
-                          : const Color(0xFF111827),
-                    ),
-                  ),
-                ),
-                if (_favoriteCount > 0)
-                  Text(
-                    '$_favoriteCount',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF9CA3AF),
-                    ),
-                  ),
-                if (_favoriteOnly) ...[
-                  const SizedBox(width: 6),
-                  const Icon(Icons.check_rounded,
-                      size: 18, color: Color(0xFF4F46E5)),
-                ],
-              ],
-            ),
-          ),
-          const PopupMenuDivider(height: 1),
-        ],
-        for (final mode in _RestaurantSort.values)
-          PopupMenuItem<Object>(
+        for (final mode in sorts)
+          PopupMenuItem<RestaurantSort>(
             value: mode,
             height: 42,
             child: Row(
@@ -1818,11 +1967,9 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
           ),
       ],
       child: _buildFilterChip(
-        label: !widget.lockFavoritesOnly && _favoriteOnly
-            ? '찜한 식당만'
-            : _sortMode.label,
-        selected: (!widget.lockFavoritesOnly && _favoriteOnly) ||
-            _sortMode != _RestaurantSort.benefit,
+        label: _sortMode.label,
+        selected: _sortMode != RestaurantSort.benefit,
+        icon: Icons.swap_vert_rounded,
         trailingIcon: Icons.keyboard_arrow_down_rounded,
         onTap: null,
       ),
@@ -1859,46 +2006,16 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
     );
   }
 
-  /// '내 혜택이 있는 곳' 타이틀과 대학가 드롭다운을 한 줄에 놓는다 — 드롭다운은
-  /// 로딩/결과 0건일 때도(제목이 안 보여도) 항상 오른쪽 끝에 남아 있어야
-  /// 사용자가 그 상태에서도 바로 대학가를 바꿀 수 있다.
-  Widget _buildAffiliateSectionHeaderRow(
-    List<AffiliateRestaurantSummary> affiliates,
-  ) {
+  /// 목록 머리 줄: 대학가 드롭다운(왼쪽) · 정렬 드롭다운(오른쪽).
+  /// 로딩/결과 0건일 때도 항상 남아 있어야 그 상태에서 바로 대학가를 바꿀 수 있다.
+  Widget _buildListHeaderRow() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+      padding: EdgeInsets.fromLTRB(16, widget.embedded ? 4 : 14, 16, 10),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          if (affiliates.isNotEmpty)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                const Text(
-                  '내 혜택이 있는 곳',
-                  style: TextStyle(
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.3,
-                    color: Color(0xFF111827),
-                  ),
-                ),
-                const SizedBox(width: 7),
-                Text(
-                  '${affiliates.length}',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF4F46E5),
-                  ),
-                ),
-              ],
-            )
-          else
-            const SizedBox.shrink(),
           _buildCampusFilter(),
+          const Spacer(),
+          _buildSortDropdown(),
         ],
       ),
     );
@@ -2044,11 +2161,9 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
                   }
                   if (_hasBenefitFilter ||
                       (!widget.lockFavoritesOnly && _favoriteOnly)) {
-                    setState(() {
-                      _couponOnly = false;
-                      _stampOnly = false;
-                      if (!widget.lockFavoritesOnly) _favoriteOnly = false;
-                    });
+                    _couponOnly = false;
+                    _stampOnly = false;
+                    if (!widget.lockFavoritesOnly) _favoriteOnly = false;
                   }
                   if (isFiltered) {
                     _selectCategory('ALL');
@@ -2205,9 +2320,10 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
     final locationLabel = restaurant.zone.trim().isNotEmpty
         ? restaurant.zone.trim()
         : restaurant.address.trim();
-    final metaLabel = [categoryLabel, locationLabel]
-        .where((value) => value.isNotEmpty)
-        .join(' · ');
+    final metaLabel = [
+      categoryLabel,
+      _distanceLabelFor(restaurant) ?? locationLabel,
+    ].where((value) => value.isNotEmpty).join(' · ');
 
     // 혜택이 있을 때만 배지를 노출합니다. ("보유 쿠폰 없음" 같은 배지는 노이즈)
     final badges = <Widget>[];

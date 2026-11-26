@@ -8,3 +8,11 @@ const String kCampusFilterAll = 'ALL';
 bool isKnownCampus(String? value) {
   return value != null && kCampusOptions.contains(value);
 }
+
+/// 대학가 중심 좌표(위도, 경도). 지도 홈에서 대학가를 고르면 이 위치로 이동하고,
+/// 위치 권한이 없을 때 프로필 대학가의 기본 위치로 쓴다.
+const Map<String, (double, double)> kCampusCenters = {
+  '경북대': (35.8888, 128.6103),
+  '영남대': (35.8326, 128.7543),
+  '계명대': (35.8536, 128.4894),
+};

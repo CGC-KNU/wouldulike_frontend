@@ -54,6 +54,8 @@ dependencies:
   in_app_update: ^4.2.5
   package_info_plus: ^9.0.1
   firebase_remote_config: ^4.4.0
+  flutter_naver_map: ^1.4.4
+  geolocator: ^14.0.2
 
 dev_dependencies:
   flutter_test:

@@ -33,6 +33,8 @@ import 'services/auth_service.dart';
 import 'services/deep_link_service.dart';
 import 'services/user_service.dart';
 import 'config/screen_ids.dart';
+import 'config/map_config.dart';
+import 'package:flutter_naver_map/flutter_naver_map.dart';
 
 const String kakaoNativeAppKey = '967525b584e9c1e2a2b5253888b42c83';
 const MethodChannel _deviceInfoChannel = MethodChannel('app/device_info');
@@ -163,6 +165,17 @@ Future<void> main() async {
   unawaited(RemoteText.init());
   await MobileAds.instance.initialize();
   KakaoSdk.init(nativeAppKey: kakaoNativeAppKey, loggingEnabled: true);
+  if (isNaverMapConfigured) {
+    // 지도 홈(네이버 지도). 인증 실패(Client ID·번들 ID 미등록)는 로그만 남기고 앱은 계속 뜬다.
+    try {
+      await FlutterNaverMap().init(
+        clientId: kNaverMapClientId,
+        onAuthFailed: (ex) => debugPrint('[NaverMap] 인증 실패: $ex'),
+      );
+    } catch (e) {
+      debugPrint('[NaverMap] 초기화 실패: $e');
+    }
+  }
   try {
     final origin = await KakaoSdk.origin;
     debugPrint('[Kakao] origin (key hash): $origin');

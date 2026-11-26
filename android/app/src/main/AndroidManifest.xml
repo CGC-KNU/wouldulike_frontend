@@ -8,6 +8,10 @@
     <!-- Android 13 (API 33) 이상에서 광고 ID 사용을 위한 권한 -->
     <uses-permission android:name="com.google.android.gms.permission.AD_ID"/>
     
+    <!-- 지도 홈: 내 주변 제휴 식당·거리 표시 (앱 사용 중에만) -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
     <!-- Android 13 (API 33) 이상에서 알림 권한 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 

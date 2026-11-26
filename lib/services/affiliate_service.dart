@@ -21,6 +21,8 @@ class AffiliateRestaurantSummary {
     this.campus,
     this.couponBenefitsSummary,
     this.promotionText,
+    this.lat,
+    this.lng,
   });
 
   factory AffiliateRestaurantSummary.fromJson(Map<String, dynamic> json) {
@@ -69,6 +71,12 @@ class AffiliateRestaurantSummary {
       return CouponBenefitsSummary.tryParse(json['coupon_benefits_summary']);
     }
 
+    double? parseCoordinate(dynamic value) {
+      if (value is num) return value.toDouble();
+      if (value is String) return double.tryParse(value.trim());
+      return null;
+    }
+
     String? parsePromotionText() {
       final raw = json['promotion_text'];
       if (raw is! String) return null;
@@ -95,6 +103,8 @@ class AffiliateRestaurantSummary {
           : json['campus'].toString().trim(),
       couponBenefitsSummary: parseCouponBenefitsSummary(),
       promotionText: parsePromotionText(),
+      lat: parseCoordinate(json['lat']),
+      lng: parseCoordinate(json['lng']),
     );
   }
 
@@ -116,6 +126,13 @@ class AffiliateRestaurantSummary {
 
   /// 상세 단건 API(`affiliate-restaurants/detail/`)에만 있다. 목록 응답에는 없다고 본다.
   final String? promotionText;
+
+  /// 지도 마커 좌표(WGS84). 서버가 주소를 Geocoding 해 채운다 — 아직 없으면 null.
+  final double? lat;
+  final double? lng;
+
+  bool get hasCoordinates =>
+      lat != null && lng != null && lat != 0 && lng != 0;
 }
 
 class GeneralRestaurantSummary {

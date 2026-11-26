@@ -179,7 +179,13 @@ void main() {
     await tester.tap(find.text('내 지갑 바로가기'));
     await tester.pumpAndSettle();
 
-    expect(openedTab, 2);
+    // 지갑은 지도 홈(가운데 탭)의 하단 시트 탭이 됐다.
+    expect(openedTab, AppTab.home);
+    expect(DeepLinkService.instance.pendingHomeSheetTab.value,
+        HomeSheetTab.wallet);
+    expect(DeepLinkService.instance.pendingWalletTab.value, 0);
+    DeepLinkService.instance.pendingHomeSheetTab.value = null;
+    DeepLinkService.instance.pendingWalletTab.value = null;
     expect(find.text('열기'), findsOneWidget);
     expect(find.text('내 지갑 바로가기'), findsNothing);
   });

@@ -86,6 +86,7 @@ class DeepLinkTarget {
   /// 설문 들어온 길(GA4 survey_view.entry) — 알림 탭이면 push.
   final String? entry;
 
+  /// 하단 탭 번호 ([AppTab]). 지도 홈(가운데)은 식당·내 지갑을 시트 탭으로 나눠 담는다.
   int get tabIndex {
     switch (screen) {
       case DeepLinkScreen.home:
@@ -93,21 +94,37 @@ class DeepLinkTarget {
       case DeepLinkScreen.mission:
       case DeepLinkScreen.invite:
       case DeepLinkScreen.survey:
-        return 0;
+        return AppTab.event;
       case DeepLinkScreen.restaurants:
       case DeepLinkScreen.restaurantDetail:
-        return 1;
       case DeepLinkScreen.wallet:
       case DeepLinkScreen.shop:
       case DeepLinkScreen.raffleEntries:
       case DeepLinkScreen.raffleWinners:
       case DeepLinkScreen.raffleTerms:
-        return 2;
+        return AppTab.home;
       case DeepLinkScreen.my:
       case DeepLinkScreen.favorites:
       case DeepLinkScreen.profile:
       case DeepLinkScreen.login:
-        return 3;
+        return AppTab.my;
+    }
+  }
+
+  /// 지도 홈 하단 시트에서 열 탭. 지도 홈이 아닌 목적지는 null.
+  HomeSheetTab? get homeSheetTab {
+    switch (screen) {
+      case DeepLinkScreen.restaurants:
+      case DeepLinkScreen.restaurantDetail:
+        return HomeSheetTab.restaurants;
+      case DeepLinkScreen.wallet:
+      case DeepLinkScreen.shop:
+      case DeepLinkScreen.raffleEntries:
+      case DeepLinkScreen.raffleWinners:
+      case DeepLinkScreen.raffleTerms:
+        return HomeSheetTab.wallet;
+      default:
+        return null;
     }
   }
 
@@ -436,12 +453,26 @@ Uri _customSchemeFromBridgeQuery(Map<String, String> params) {
   }
 }
 
+/// 하단 탭 번호. 이벤트(기존 홈) / 지도 홈 / MY.
+abstract final class AppTab {
+  static const int event = 0;
+  static const int home = 1;
+  static const int my = 2;
+  static const int count = 3;
+}
+
+/// 지도 홈 하단 시트의 탭.
+enum HomeSheetTab { restaurants, wallet }
+
 class DeepLinkService {
   DeepLinkService._();
   static final DeepLinkService instance = DeepLinkService._();
 
   final ValueNotifier<int?> pendingRestaurantId = ValueNotifier(null);
   final ValueNotifier<int?> pendingWalletTab = ValueNotifier(null);
+
+  /// 지도 홈 하단 시트에서 열어야 할 탭. 지도 홈이 소비하고 null로 되돌린다.
+  final ValueNotifier<HomeSheetTab?> pendingHomeSheetTab = ValueNotifier(null);
 
   /// QR 방문으로 방금 새로 발급된 쿠폰. 화면단에서 소비 후 null로 되돌린다.
   final ValueNotifier<QrVisitCouponIssued?> pendingQrVisitCoupon =
@@ -462,6 +493,19 @@ class DeepLinkService {
   void openTab(int tabIndex) {
     _pendingTabIndex = tabIndex;
     _tabController.add(tabIndex);
+  }
+
+  /// 지도 홈의 '내 지갑' 시트를 연다. [walletTab]: 0 쿠폰 / 1 스탬프 / 2 마일리지.
+  void openWallet({int? walletTab}) {
+    if (walletTab != null) pendingWalletTab.value = walletTab;
+    pendingHomeSheetTab.value = HomeSheetTab.wallet;
+    openTab(AppTab.home);
+  }
+
+  /// 지도 홈의 '식당' 시트를 연다.
+  void openRestaurants() {
+    pendingHomeSheetTab.value = HomeSheetTab.restaurants;
+    openTab(AppTab.home);
   }
 
   /// MainAppScreen.initState에서 한 번 호출 — 앱 최초 실행 시의 딥링크 탭 인덱스를 소비
@@ -619,6 +663,8 @@ class DeepLinkService {
     if (target.walletTabIndex != null) {
       pendingWalletTab.value = target.walletTabIndex;
     }
+    final sheetTab = target.homeSheetTab;
+    if (sheetTab != null) pendingHomeSheetTab.value = sheetTab;
     _pendingTabIndex = target.tabIndex;
     _pendingTarget = target;
     _tabController.add(target.tabIndex);

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:new1/widgets/wouldulike_wordmark.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -78,6 +79,8 @@ class UrlLauncherUtil {
   }
 }
 
+/// 하단 '이벤트' 탭. 예전 홈에서 로고·쿠폰 버튼·「현재 진행 중인 우주라이크 혜택」(식당 카드)을
+/// 뺐다 — 식당과 쿠폰함은 가운데 지도 홈이 맡는다. 프로모·미션·기획전·가로배너는 그대로다.
 class HomeContent extends StatefulWidget {
   const HomeContent({super.key});
   @override
@@ -155,7 +158,6 @@ class _HomeContentState extends State<HomeContent> {
     super.initState();
     _initializePrefs();
     _loadTrends();
-    _loadAffiliateRestaurants();
     _loadFeaturedCampaign();
     _loadMissionTrack();
     _loadActiveSurvey();
@@ -1101,7 +1103,6 @@ class _HomeContentState extends State<HomeContent> {
   Future<void> _refreshFoodsAndRestaurants() async {
     await Future.wait(<Future<void>>[
       _loadTrends(),
-      _loadAffiliateRestaurants(),
       _loadFeaturedCampaign(),
     ]);
     if (!_suppressWelcomeCoupon) {
@@ -1663,7 +1664,9 @@ class _HomeContentState extends State<HomeContent> {
         // 기획전 세로배너. 진행 중 기획전이 있을 때만 노출한다.
         return _buildFeaturedCarousel(width);
       case 'restaurants':
-        return _buildAffiliateRestaurantsSection();
+        // 이벤트 탭에서는 식당 블록을 그리지 않는다(지도 홈으로 옮겨 갔다).
+        // 원격 설정 home_block_order 에 남아 있어도 무시한다.
+        return const SizedBox.shrink();
       case 'banner':
         // 일반 가로배너(트렌드). 서버 항목이 있을 때만.
         return _buildPromotionBanner(width);
@@ -1756,6 +1759,7 @@ class _HomeContentState extends State<HomeContent> {
 
     return Scaffold(
       backgroundColor: Colors.white,
+      // 이벤트 탭: 예전 홈처럼 왼쪽 위 로고는 두고, 쿠폰 버튼은 뺐다(쿠폰함은 지도 홈 상단에 있다).
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white, // 스크롤 시 붉은/보라 tint 제거
@@ -1764,71 +1768,10 @@ class _HomeContentState extends State<HomeContent> {
         centerTitle: false,
         titleSpacing: padding,
         toolbarHeight: 56,
-        title: SizedBox(
-          width: 130,
-          height: 47,
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: 'Would',
-                    style: TextStyle(
-                      color: Colors.black.withOpacity(0.87),
-                      fontSize: 23,
-                      fontFamily: 'Alkatra',
-                      fontWeight: FontWeight.w400,
-                      height: 2.61,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                  TextSpan(
-                    text: 'U',
-                    style: TextStyle(
-                      color: Colors.black.withOpacity(0.87),
-                      fontSize: 27,
-                      fontFamily: 'Alkatra',
-                      fontWeight: FontWeight.w500,
-                      height: 2.22,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                  TextSpan(
-                    text: 'Like',
-                    style: TextStyle(
-                      color: Colors.black.withOpacity(0.87),
-                      fontSize: 23,
-                      fontFamily: 'Alkatra',
-                      fontWeight: FontWeight.w500,
-                      height: 2.61,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                ],
-              ),
-              textAlign: TextAlign.left,
-            ),
-          ),
+        title: const Align(
+          alignment: Alignment.centerLeft,
+          child: WouldULikeWordmark(),
         ),
-        actions: [
-          Padding(
-            padding: EdgeInsets.only(right: padding),
-            child: Tooltip(
-              message: 'My coupons',
-              child: InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: _openCouponList,
-                child: Image.asset(
-                  'assets/images/coupon.png',
-                  width: 29,
-                  height: 32,
-                  fit: BoxFit.contain,
-                ),
-              ),
-            ),
-          ),
-        ],
       ),
       body: RefreshIndicator(
         // 홈 화면 진입 시 로딩 스타일과 통일된 새로고침 인디케이터

@@ -373,14 +373,13 @@ class _RewardBurstState extends State<_RewardBurst>
 
   /// 지갑을 새 화면으로 쌓지 않고 메인 하단 탭으로 전환한다.
   void _openWalletTab() {
-    const walletTabIndex = 2;
     final navigator = Navigator.of(context, rootNavigator: true);
     navigator.pop();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (navigator.canPop()) {
         navigator.popUntil((route) => route.isFirst);
       }
-      DeepLinkService.instance.openTab(walletTabIndex);
+      DeepLinkService.instance.openWallet(walletTab: 0);
     });
   }
 

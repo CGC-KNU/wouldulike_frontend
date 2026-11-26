@@ -13,6 +13,10 @@ class ScreenIds {
   static const String couponUse = 'coupon.use';
   static const String couponDone = 'coupon.done';
   static const String storeList = 'store.list';
+  /// 가운데 지도 홈 탭(지도 + 식당·내 지갑 시트).
+  static const String homeMap = 'home.map';
+  /// 하단 '이벤트' 탭(예전 홈).
+  static const String event = 'event';
   static const String walletCoupon = 'wallet.coupon';
   static const String walletStamp = 'wallet.stamp';
   static const String walletMileage = 'wallet.mileage';
