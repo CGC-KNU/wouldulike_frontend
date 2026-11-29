@@ -91,12 +91,99 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('발급이 오면 쿠폰 카드에 발급을 먼저, 사용을 아래에 둔다', (tester) async {
+    await tester.pumpWidget(app({
+      ...data,
+      'metrics': {
+        ...data['metrics'] as Map<String, dynamic>,
+        'coupon_issued': {'month': 40, 'total': 1200},
+      },
+    }));
+    expect(find.text('쿠폰 발급·사용'), findsOneWidget);
+    expect(find.text('쿠폰 사용'), findsNothing);
+    expect(find.text('발급 40장 / 누적 1,200장'), findsOneWidget);
+    expect(find.text('사용 3장 / 누적 17장'), findsOneWidget);
+    expect(find.textContaining('쿠폰 발급은 손님이 받은 쿠폰 수'), findsOneWidget);
+  });
+
+  testWidgets('발급 누적을 모르면 0 이 아니라 —로 둔다', (tester) async {
+    await tester.pumpWidget(app({
+      ...data,
+      'metrics': {
+        ...data['metrics'] as Map<String, dynamic>,
+        'coupon_issued': {'month': 0, 'total': null},
+      },
+    }));
+    expect(find.text('발급 0장 / 누적 —'), findsOneWidget);
+  });
+
+  testWidgets('이번 달 게시물이 없으면 홍보는 누적만, 새 게시물이 올라온 달은 그 달과 누적을 보인다',
+      (tester) async {
+    Map<String, dynamic> withPromo(int monthPosts, {String? status}) => {
+          ...data,
+          'metrics': {
+            ...data['metrics'] as Map<String, dynamic>,
+            'as_of': '2026-11-29T10:00:00+09:00',
+            'promotion': {
+              'month': {
+                ...bucket,
+                'posts': monthPosts,
+                if (monthPosts == 0) ...{'views': 0, 'reach': 0},
+                if (status != null) 'status': status,
+                if (status == 'unmapped') ...{'views': null, 'reach': null},
+              },
+              'total': {...bucket, 'views': 4567, 'posts': 3},
+            },
+          },
+        };
+
+    await tester.pumpWidget(app(withPromo(0)));
+    expect(find.text('누적 조회 4,567회'), findsOneWidget);
+    expect(find.text('누적 도달 890'), findsOneWidget);
+    expect(find.textContaining('조회 0회'), findsNothing);
+    expect(find.textContaining('11월'), findsNothing);
+    expect(find.text('2026-11-11 수집'), findsOneWidget);
+
+    await tester.pumpWidget(app(withPromo(1)));
+    expect(find.text('11월 조회 1,234회 / 누적 4,567회'), findsOneWidget);
+    expect(find.text('도달 890 / 누적 890'), findsOneWidget);
+
+    // 동명 매장 게시물이 연결을 기다리면 이번 달 게시물이 있을 수 있다 — 누적만으로 바꾸지 않는다.
+    await tester.pumpWidget(app(withPromo(0, status: 'unmapped')));
+    expect(find.text('11월 조회 — / 누적 4,567회'), findsOneWidget);
+    expect(find.textContaining('게시물 연결 확인 필요'), findsOneWidget);
+  });
+
+  testWidgets('매장 상세 열람 누적이 8회 미만이면 카드를 숨기고, 모르면 숨기지 않는다', (tester) async {
+    Map<String, dynamic> withViews(Map<String, dynamic> v) => {
+          ...data,
+          'metrics': {
+            ...data['metrics'] as Map<String, dynamic>,
+            'store_views': v
+          },
+        };
+    await tester.pumpWidget(app(withViews({'month': 2, 'total': 7})));
+    expect(find.text('매장 상세 열람'), findsNothing);
+    await tester.pumpWidget(app(withViews({'month': 2, 'total': 8})));
+    expect(find.text('매장 상세 열람'), findsOneWidget);
+    await tester.pumpWidget(app(
+        withViews({'month': null, 'total': null, 'month_status': 'pending'})));
+    expect(find.text('매장 상세 열람'), findsOneWidget);
+  });
+
   testWidgets('320px·큰 글자에서도 지표가 넘치지 않는다', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 740);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(app(data, scale: 2));
+    await tester.pumpWidget(app({
+      ...data,
+      'metrics': {
+        ...data['metrics'] as Map<String, dynamic>,
+        'as_of': '2026-11-29T10:00:00+09:00',
+        'coupon_issued': {'month': 12345, 'total': 1234567},
+      },
+    }, scale: 2));
     expect(tester.takeException(), isNull);
     await tester.drag(
         find.byType(SingleChildScrollView), const Offset(0, -1500));

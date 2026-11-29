@@ -18,8 +18,20 @@ String _status(dynamic value) => switch (value) {
 String _date(dynamic value) =>
     value is String && value.length >= 10 ? value.substring(0, 10) : '';
 
+/// `as_of`(KST ISO)의 달 — 「11월」. 못 읽으면 「이번 달」.
+String _monthLabel(dynamic asOf) {
+  final month = asOf is String && asOf.length >= 7
+      ? int.tryParse(asOf.substring(5, 7))
+      : null;
+  return month == null || month < 1 || month > 12 ? '이번 달' : '$month월';
+}
+
 class PartnerHomeMetrics extends StatelessWidget {
   const PartnerHomeMetrics({super.key, required this.data});
+
+  /// 매장 상세 열람 누적이 이 값 미만이면 카드를 보이지 않는다.
+  static const minViewsToShow = 8;
+
   final Map<String, dynamic> data;
 
   @override
@@ -32,32 +44,66 @@ class PartnerHomeMetrics extends StatelessWidget {
     final views = _map(metrics['store_views']),
         coupons = _map(metrics['coupon_used']),
         stamps = _map(metrics['stamp']);
+    // 발급은 1129 에 생긴 칸이다. 구 서버(또는 칸을 안 넘기는 BFF)면 예전처럼 사용만 보인다.
+    final issued =
+        metrics['coupon_issued'] is Map ? _map(metrics['coupon_issued']) : null;
     final stampOn = _map(data['store'])['stamp_enabled'] != false;
+    // 이번 달에 올린 게시물이 없으면 「이번 달」 칸은 늘 0 이라 의미가 없다 — 누적만 보인다.
+    // 새 게시물이 올라온 달에는 그 달 수치와 누적을 같이 보인다.
+    // 동명 매장 게시물이 연결을 기다리는 중(unmapped)이면 이번 달 게시물이 있을 수 있어 그대로 둔다.
+    final promoTotalOnly = month['posts'] == 0 && month['status'] != 'unmapped';
+    final monthLabel = _monthLabel(metrics['as_of']);
+    // 누적 열람이 기준치(8회) 미만이면 카드를 숨긴다 — 한두 번짜리 숫자는 성과가 아니라 잡음이다.
+    // 누적을 모르면(null·집계 준비 중) 숨기지 않는다: 「적다」와 「모른다」는 다르다.
+    final viewsTotal = views['total'];
+    final viewsTooFew = viewsTotal is num && viewsTotal < minViewsToShow;
     final items = [
-      _metric('홍보 게시물 도달·조회', '조회 ${_number(month['views'], '회')}',
-          _number(total['views'], '회'),
-          secondPair: (
-            '도달 ${_number(month['reach'], '')}',
-            _number(total['reach'], '')
-          ),
-          note: [
-            _status(month['status'] ?? promo['status']),
-            _status(total['status']),
-            if (_date(month['captured_at']).isNotEmpty)
-              '${_date(month['captured_at'])} 수집'
-          ].where((s) => s.isNotEmpty).toSet().join(' · '),
-          compact: true),
-      _metric('매장 상세 열람', _number(views['month'], '회'),
-          _number(views['total'], '회'),
-          note: [
-            _status(views['month_status']),
-            _status(views['total_status']),
-            if (views['through'] != null) '${views['through']}까지'
-          ].where((s) => s.isNotEmpty).toSet().join(' · ')),
-      _metric(
-          '쿠폰 사용',
-          _number(coupons['month'] ?? fallback['coupon_used'], '장'),
-          _number(coupons['total'], '장')),
+      promoTotalOnly
+          ? _metric('홍보 게시물 도달·조회', '', '조회 ${_number(total['views'], '회')}',
+              secondPair: ('', '도달 ${_number(total['reach'], '')}'),
+              note: [
+                _status(total['status']),
+                if (_date(total['captured_at']).isNotEmpty)
+                  '${_date(total['captured_at'])} 수집'
+              ].where((s) => s.isNotEmpty).toSet().join(' · '),
+              compact: true)
+          : _metric(
+              '홍보 게시물 도달·조회',
+              '$monthLabel 조회 ${_number(month['views'], '회')}',
+              _number(total['views'], '회'),
+              secondPair: (
+                '도달 ${_number(month['reach'], '')}',
+                _number(total['reach'], '')
+              ),
+              note: [
+                _status(month['status'] ?? promo['status']),
+                _status(total['status']),
+                if (_date(month['captured_at']).isNotEmpty)
+                  '${_date(month['captured_at'])} 수집'
+              ].where((s) => s.isNotEmpty).toSet().join(' · '),
+              compact: true),
+      if (!viewsTooFew)
+        _metric('매장 상세 열람', _number(views['month'], '회'),
+            _number(views['total'], '회'),
+            note: [
+              _status(views['month_status']),
+              _status(views['total_status']),
+              if (views['through'] != null) '${views['through']}까지'
+            ].where((s) => s.isNotEmpty).toSet().join(' · ')),
+      if (issued == null)
+        _metric(
+            '쿠폰 사용',
+            _number(coupons['month'] ?? fallback['coupon_used'], '장'),
+            _number(coupons['total'], '장'))
+      else
+        // 사용이 몇 장 안 되는 매장도 「손님 지갑에 들어간 쿠폰」이 먼저 보이게 발급을 위에 둔다.
+        _metric('쿠폰 발급·사용', '발급 ${_number(issued['month'], '장')}',
+            _number(issued['total'], '장'),
+            secondPair: (
+              '사용 ${_number(coupons['month'] ?? fallback['coupon_used'], '장')}',
+              _number(coupons['total'], '장')
+            ),
+            compact: true),
       _metric(
           '스탬프 적립',
           stampOn ? _number(stamps['month'] ?? fallback['stamp'], '개') : '미사용',
@@ -88,7 +134,8 @@ class PartnerHomeMetrics extends StatelessWidget {
         ]);
       }),
       Text(
-          '홍보 성과는 매장에 연결된 게시물 중 각 기간에 게시한 글의 최신 수치입니다. 도달은 게시물 간 중복을 포함합니다. '
+          '홍보 성과는 매장에 연결된 게시물 중 각 기간에 게시한 글의 최신 수치입니다. 이번 달에 올린 게시물이 없으면 누적만 표시합니다. 도달은 게시물 간 중복을 포함합니다. '
+          '${issued == null ? '' : '쿠폰 발급은 손님이 받은 쿠폰 수(취소 제외)이고, 사용은 그중 매장에서 쓴 수입니다. '}'
           '${metrics['since'] == null ? '입점 기준일이 등록되면 누적을 표시합니다.' : '누적 기준일 ${metrics['since']}(계약 시작일).'}'
           '${views['total_status'] == 'partial' ? ' 상세 열람은 ${views['available_from']}부터 집계한 일부 기간입니다.' : ''}',
           style: const TextStyle(
@@ -122,15 +169,23 @@ class PartnerHomeMetrics extends StatelessWidget {
             ],
           ]));
 
+  /// `month` 가 비면 누적만 한 줄로 그린다(이번 달에 올린 게시물이 없는 홍보 카드).
   Widget _valuePair(String title, String month, String total,
           {bool compact = false, bool disabled = false}) =>
       Semantics(
-        label: disabled ? '$title 미사용' : '$title, 이번 달 $month, 입점 후 누적 $total',
+        label: disabled
+            ? '$title 미사용'
+            : month.isEmpty
+                ? '$title, 입점 후 누적 $total'
+                : '$title, 이번 달 $month, 입점 후 누적 $total',
         child: ExcludeSemantics(
             child: Text.rich(
                 TextSpan(children: [
-                  TextSpan(text: month),
-                  if (!disabled) ...[
+                  if (month.isEmpty && !disabled)
+                    TextSpan(text: '누적 $total')
+                  else
+                    TextSpan(text: month),
+                  if (!disabled && month.isNotEmpty) ...[
                     TextSpan(
                         text: ' / ',
                         style: TextStyle(
