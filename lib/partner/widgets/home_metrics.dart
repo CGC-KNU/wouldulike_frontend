@@ -59,13 +59,21 @@ class PartnerHomeMetrics extends StatelessWidget {
     // 동명 매장 게시물이 연결을 기다리는 중(unmapped)이면 이번 달 게시물이 있을 수 있어 그대로 둔다.
     final promoTotalOnly = month['posts'] == 0 && month['status'] != 'unmapped';
     final monthLabel = _monthLabel(metrics['as_of']);
-    // 누적 열람이 기준치(8회) 미만이면 카드를 숨긴다 — 한두 번짜리 숫자는 성과가 아니라 잡음이다.
-    // 누적을 모르면(null·집계 준비 중) 숨기지 않는다: 「적다」와 「모른다」는 다르다.
-    final viewsTotal = views['total'];
-    final viewsTooFew = viewsTotal is num && viewsTotal < minViewsToShow;
+    // 기준치(8) 미만인 지표는 보이지 않고, 그 자리를 아래 대체 카드가 채운다.
+    // 누적을 모르면 이번 달로 가늠하고, 둘 다 모르면(집계 준비 중) 숨기지 않는다.
+    final viewsTooFew = _few(views, null);
     final usedMonth = coupons['month'] ?? fallback['coupon_used'];
     final showIssued = hasIssued && !_few(issued, null);
     final showUsed = !_few(coupons, fallback['coupon_used']);
+    final stampTooFew = stampOn && _few(stamps, fallback['stamp']);
+    // 숨겨진 지표 수 — 쿠폰은 발급·사용이 둘 다 적을 때만 한 칸으로 센다.
+    final hidden = (viewsTooFew ? 1 : 0) +
+        (!showIssued && !showUsed ? 1 : 0) +
+        (stampTooFew ? 1 : 0);
+    // 대체 지표: 이 매장을 찜한 손님. 이것도 없으면 「모으는 중」 안내 한 칸.
+    final fav = _map(metrics['favorites']);
+    final favTotal = fav['total'];
+    final favShown = favTotal is num && favTotal > 0;
     final items = [
       promoTotalOnly
           ? _metric('홍보 게시물 도달·조회', '', '조회 ${_number(total['views'], '회')}',
@@ -115,7 +123,7 @@ class PartnerHomeMetrics extends StatelessWidget {
       else if (showUsed)
         _metric(
             '쿠폰 사용', _number(usedMonth, '장'), _number(coupons['total'], '장')),
-      if (!stampOn || !_few(stamps, fallback['stamp']))
+      if (!stampTooFew)
         _metric(
             '스탬프 적립',
             stampOn
@@ -123,6 +131,16 @@ class PartnerHomeMetrics extends StatelessWidget {
                 : '미사용',
             stampOn ? _number(stamps['total'], '개') : '미사용',
             disabled: !stampOn),
+      if (hidden > 0)
+        if (favShown)
+          _simple(
+              '매장을 찜한 손님',
+              _number(favTotal, '명'),
+              fav['month'] is num && fav['month'] > 0
+                  ? '$monthLabel에 ${_number(fav['month'], '명')} 늘었어요'
+                  : '지금 찜해 둔 손님 수예요')
+        else
+          _simple('손님 반응', '모으는 중', '쿠폰 사용·상세 열람·찜이 쌓이면 이 자리에 보여드려요'),
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       LayoutBuilder(builder: (context, box) {
@@ -157,6 +175,29 @@ class PartnerHomeMetrics extends StatelessWidget {
       const SizedBox(height: 18),
     ]);
   }
+
+  /// 값 한 개짜리 대체 카드 — 누적 쌍이 없는 지표(찜 수)와 안내용.
+  Widget _simple(String title, String value, String note) => PartnerPanel(
+      padding: const EdgeInsets.all(14),
+      child: Semantics(
+          label: '$title, $value, $note',
+          child: ExcludeSemantics(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text(title,
+                    style: const TextStyle(
+                        fontSize: 13, color: PartnerDesign.muted)),
+                const SizedBox(height: 12),
+                Text(value,
+                    style: const TextStyle(
+                        fontSize: 26,
+                        height: 1.4,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -.5)),
+                const SizedBox(height: 8),
+                _MetricNote(note),
+              ]))));
 
   Widget _metric(String title, String month, String total,
           {String note = '',

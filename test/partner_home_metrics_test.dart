@@ -107,35 +107,61 @@ void main() {
   });
 
   testWidgets('쿠폰·스탬프도 8 미만이면 숨긴다 — 사용만 적으면 발급이 대신 보인다', (tester) async {
-    Map<String, dynamic> pay({Map? issued, Map? used, Map? stamp}) => {
+    Map<String, dynamic> pay({Map? issued, Map? used, Map? stamp, Map? fav}) =>
+        {
           ...data,
           'metrics': {
             ...data['metrics'] as Map<String, dynamic>,
             'coupon_issued': issued,
             'coupon_used': used ?? {'month': 3, 'total': 17},
             'stamp': stamp ?? {'month': 8, 'total': 45},
+            if (fav != null) 'favorites': fav,
           },
         };
-    // 사용 1장·발급 44장 → 발급만
+    // 사용 1장·발급 44장 → 발급만, 숨겨진 게 없으니 대체 카드도 없다
     await tester.pumpWidget(app(pay(
         issued: {'month': 5, 'total': 44}, used: {'month': 1, 'total': 1})));
     expect(find.text('쿠폰 발급'), findsOneWidget);
-    expect(find.text('44장'), findsNothing);
     expect(find.text('5장 / 누적 44장'), findsOneWidget);
     expect(find.textContaining('사용 '), findsNothing);
     expect(find.text('쿠폰 사용'), findsNothing);
-    // 둘 다 적음 → 쿠폰 카드 없음
+    expect(find.text('손님 반응'), findsNothing);
+    expect(find.text('매장을 찜한 손님'), findsNothing);
+    // 스탬프도 같다 — 숨기고 그 자리에 찜 수가 온다
     await tester.pumpWidget(app(
-        pay(issued: {'month': 0, 'total': 3}, used: {'month': 0, 'total': 1})));
-    expect(find.textContaining('쿠폰'), findsNothing);
-    // 누적을 모르면 이번 달로 가늠해 숨긴다(0 · —)
-    await tester.pumpWidget(app(pay(
-        issued: {'month': 0, 'total': null},
-        used: {'month': 0, 'total': null})));
-    expect(find.textContaining('쿠폰'), findsNothing);
-    // 스탬프도 같다
-    await tester.pumpWidget(app(pay(stamp: {'month': 1, 'total': 4})));
+        pay(stamp: {'month': 1, 'total': 4}, fav: {'month': 2, 'total': 9})));
     expect(find.text('스탬프 적립'), findsNothing);
+    expect(find.text('매장을 찜한 손님'), findsOneWidget);
+    expect(find.text('9명'), findsOneWidget);
+  });
+
+  testWidgets('적어서 숨긴 자리는 찜 수로, 찜도 없으면 「모으는 중」으로 채운다', (tester) async {
+    Map<String, dynamic> pay(Map<String, dynamic> m) => {
+          ...data,
+          'metrics': {
+            ...data['metrics'] as Map<String, dynamic>,
+            'coupon_issued': {'month': 0, 'total': 3},
+            'coupon_used': {'month': 0, 'total': 1},
+            'store_views': {'month': 0, 'total': null},
+            ...m,
+          },
+        };
+    // 발급·사용·열람이 모두 적다 → 쿠폰·열람 카드 없이 찜 한 칸
+    await tester.pumpWidget(app(pay({
+      'favorites': {'month': 0, 'total': 4}
+    })));
+    expect(find.text('쿠폰 발급·사용'), findsNothing);
+    expect(find.text('쿠폰 발급'), findsNothing);
+    expect(find.text('매장 상세 열람'), findsNothing);
+    expect(find.text('매장을 찜한 손님'), findsOneWidget);
+    expect(find.text('4명'), findsOneWidget);
+    expect(find.text('지금 찜해 둔 손님 수예요'), findsOneWidget);
+    // 찜이 없으면 안내 한 칸
+    await tester.pumpWidget(app(pay({})));
+    expect(find.text('매장 상세 열람'), findsNothing);
+    expect(find.text('손님 반응'), findsOneWidget);
+    expect(find.text('모으는 중'), findsOneWidget);
+    expect(find.text('0회'), findsNothing);
   });
 
   testWidgets('이번 달 게시물이 없으면 홍보는 누적만, 새 게시물이 올라온 달은 그 달과 누적을 보인다',
