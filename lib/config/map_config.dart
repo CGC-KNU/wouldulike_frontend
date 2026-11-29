@@ -14,3 +14,7 @@ const String kNaverMapClientId = String.fromEnvironment(
 
 /// Client ID 가 없으면 지도 대신 안내 배경을 그린다(목록·지갑 시트는 그대로 동작).
 bool get isNaverMapConfigured => kNaverMapClientId.trim().isNotEmpty;
+
+/// main() 에서 FlutterNaverMap().init() 이 성공하면 true. 초기화 전에 NaverMap 을 그리면
+/// assert 로 죽으므로(초기화 실패·위젯 테스트) 그때는 안내 배경을 그린다.
+bool naverMapReady = false;

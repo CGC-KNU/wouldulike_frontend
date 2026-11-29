@@ -60,6 +60,7 @@ class _BrandSplashView extends StatelessWidget {
     );
   }
 }
+
 class _CampaignSplashConfig {
   const _CampaignSplashConfig({
     required this.asset,
@@ -157,10 +158,7 @@ Future<void> main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
-  if (ApiClient.isLab) {
-    // 실험실(로컬 백엔드)에서 한 일이 운영 GA4 지표(Probe)에 섞이지 않게 수집을 끈다.
-    await FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(false);
-  }
+  await AnalyticsLogger.configureCollection(isLab: ApiClient.isLab);
   // 원격 설정은 시작을 막지 않게 백그라운드로 가져온다. 실패하면 코드 기본값을 쓴다.
   unawaited(RemoteText.init());
   await MobileAds.instance.initialize();
@@ -172,6 +170,7 @@ Future<void> main() async {
         clientId: kNaverMapClientId,
         onAuthFailed: (ex) => debugPrint('[NaverMap] 인증 실패: $ex'),
       );
+      naverMapReady = true;
     } catch (e) {
       debugPrint('[NaverMap] 초기화 실패: $e');
     }
@@ -1206,9 +1205,8 @@ class MainScreenState extends State<MainScreen> {
     if (_isLoading) {
       final isSeasonalSplash = _isSeasonalSplashPeriod;
       return Scaffold(
-        backgroundColor: isSeasonalSplash
-            ? _campaignSplashBackground()
-            : _kBrandSplashColor,
+        backgroundColor:
+            isSeasonalSplash ? _campaignSplashBackground() : _kBrandSplashColor,
         body: isSeasonalSplash
             ? SizedBox.expand(child: _buildCampaignSplashBody())
             : const SizedBox.expand(child: _BrandSplashView()),

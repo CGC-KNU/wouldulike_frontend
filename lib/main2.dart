@@ -1,3 +1,6 @@
+import 'partner/partner_access_controller.dart';
+import 'partner/partner_shell.dart';
+import 'services/app_session.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -16,13 +19,16 @@ import 'package:new1/coupon/limited_coupon_offer_flow.dart';
 import 'package:new1/widgets/liquid_glass_bottom_bar.dart';
 
 class MainAppScreen extends StatefulWidget {
-  const MainAppScreen({super.key});
+  const MainAppScreen({super.key, this.partnerAccess});
+
+  final PartnerAccessController? partnerAccess;
 
   @override
   State<MainAppScreen> createState() => _MainAppScreenState();
 }
 
-class _MainAppScreenState extends State<MainAppScreen> with WidgetsBindingObserver {
+class _MainAppScreenState extends State<MainAppScreen>
+    with WidgetsBindingObserver {
   // 하단 탭: 이벤트(예전 홈) / 지도 홈(가운데, 기본) / MY. 번호는 [AppTab].
   // 시연 빌드에서 시작 탭 지정: --dart-define=DEMO_NAV=0 (0 이벤트/1 지도 홈/2 MY)
   int _selectedIndex =
@@ -31,6 +37,124 @@ class _MainAppScreenState extends State<MainAppScreen> with WidgetsBindingObserv
 
   /// 지도 홈은 한 번 열면 살려 둔다 — 지도·시트 위치·필터가 탭을 오가도 유지되게.
   bool _mapHomeBuilt = false;
+
+  late final _partnerAccess = widget.partnerAccess ?? PartnerAccessController();
+  bool _enteringPartner = false;
+  bool _partnerRouteOpen = false;
+  bool _initializingMode = true;
+  final _partnerShellKey = GlobalKey<PartnerShellState>();
+  DeepLinkTarget? _queuedDeepLink;
+  bool _handlingDeepLink = false;
+  int _navigationGeneration = 0;
+  void _partnerChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _enterPartner({bool revalidate = true}) async {
+    if (_enteringPartner || _partnerRouteOpen) return;
+    _enteringPartner = true;
+    final revision = AppSession.revision.value;
+    final navigation = _navigationGeneration;
+    try {
+      final allowed = revalidate
+          ? await _partnerAccess.check(quiet: true)
+          : _partnerAccess.isOwner;
+      if (!allowed ||
+          !mounted ||
+          revision != AppSession.revision.value ||
+          navigation != _navigationGeneration) {
+        return;
+      }
+      final route = ModalRoute.of(context);
+      if (route == null || !route.isCurrent) return;
+      // MainScreen replaces the splash route. A fast owner response can arrive
+      // during that route's zoom/snapshot transition; wait before pushing again.
+      await _waitForEntryTransition(route);
+      if (!mounted ||
+          !route.isCurrent ||
+          !_partnerAccess.isOwner ||
+          revision != AppSession.revision.value ||
+          navigation != _navigationGeneration) {
+        return;
+      }
+      _partnerRouteOpen = true;
+      // 사장님 모드에서 돌아오면 전환 토글이 있는 이벤트 탭(HomeContent)에 둔다.
+      _selectedIndex = AppTab.event;
+      AnalyticsLogger.logEvent(AnalyticsEvents.partnerModeEnter);
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+          allowSnapshotting: false,
+          builder: (_) =>
+              PartnerShell(key: _partnerShellKey, access: _partnerAccess)));
+    } finally {
+      final wasOpen = _partnerRouteOpen;
+      _enteringPartner = false;
+      _partnerRouteOpen = false;
+      if (mounted && (wasOpen || !_initializingMode)) {
+        // A cancelled link can supersede _initializeMode while this route is
+        // open. Returning from partner mode must still finish initialization.
+        setState(() => _initializingMode = false);
+        _logTabView(_selectedIndex);
+        _presentGeneralOffers();
+      }
+    }
+  }
+
+  Future<void> _waitForEntryTransition(ModalRoute<dynamic> route) async {
+    final animation = route.animation;
+    if (animation == null || animation.status == AnimationStatus.completed) {
+      return;
+    }
+    final finished = Completer<void>();
+    void onStatus(AnimationStatus status) {
+      if ((status == AnimationStatus.completed ||
+              status == AnimationStatus.dismissed) &&
+          !finished.isCompleted) {
+        finished.complete();
+      }
+    }
+
+    animation.addStatusListener(onStatus);
+    try {
+      await Future.any<void>([
+        finished.future,
+        route.completed.then<void>((_) {}),
+      ]);
+    } finally {
+      animation.removeStatusListener(onStatus);
+    }
+  }
+
+  Future<void> _initializeMode(DeepLinkTarget? pending) async {
+    final navigation = _navigationGeneration;
+    final owner = _partnerAccess.isOwner || await _partnerAccess.check();
+    if (!mounted || navigation != _navigationGeneration) return;
+    // An explicit destination keeps its existing deep-link behavior. Otherwise
+    // enter once per app screen; periodic checks must not undo a manual switch.
+    if (owner && pending == null) {
+      await _enterPartner(revalidate: false);
+    }
+    if (!mounted || navigation != _navigationGeneration) return;
+    setState(() => _initializingMode = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || navigation != _navigationGeneration) return;
+      _logTabView(_selectedIndex);
+      if (pending != null) await _openDeepLink(pending);
+      _presentGeneralOffers();
+    });
+  }
+
+  void _presentGeneralOffers() {
+    if (!mounted || _initializingMode || _partnerRouteOpen) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          !_initializingMode &&
+          !_partnerRouteOpen &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        LimitedCouponOfferFlow.maybePresent(context);
+      }
+    });
+  }
+
   StreamSubscription<int>? _deepLinkTabSub;
   StreamSubscription<DeepLinkTarget>? _deepLinkTargetSub;
 
@@ -38,10 +162,31 @@ class _MainAppScreenState extends State<MainAppScreen> with WidgetsBindingObserv
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _partnerAccess.addListener(_partnerChanged);
+    _partnerAccess.start();
     final pending = DeepLinkService.instance.consumePendingTarget();
     if (pending != null) _selectedIndex = pending.tabIndex;
     _deepLinkTabSub = DeepLinkService.instance.tabStream.listen((tabIndex) {
       if (!mounted) return;
+      DeepLinkService.instance.acknowledgeTab(tabIndex);
+      if (_partnerRouteOpen) {
+        // 사장님 모드 위에서 탭 이동 요청이 오면 나가기 확인을 거치도록 목적지로 바꾼다.
+        // 지도 홈은 openWallet/openRestaurants 가 먼저 남긴 시트 탭을 따른다.
+        final service = DeepLinkService.instance;
+        final DeepLinkTarget? target = switch (tabIndex) {
+          AppTab.event => const DeepLinkTarget(screen: DeepLinkScreen.home),
+          AppTab.home =>
+            service.pendingHomeSheetTab.value == HomeSheetTab.wallet
+                ? DeepLinkTarget(
+                    screen: DeepLinkScreen.wallet,
+                    walletTabIndex: service.pendingWalletTab.value)
+                : const DeepLinkTarget(screen: DeepLinkScreen.restaurants),
+          AppTab.my => const DeepLinkTarget(screen: DeepLinkScreen.my),
+          _ => null,
+        };
+        if (target != null) _onDeepLinkTarget(target);
+        return;
+      }
       setState(() => _selectedIndex = tabIndex);
       // 딥링크·QR 로 탭이 바뀌어도 탭 화면 기록을 남긴다(Castor QR 흐름).
       _logTabView(tabIndex);
@@ -49,15 +194,16 @@ class _MainAppScreenState extends State<MainAppScreen> with WidgetsBindingObserv
     _deepLinkTargetSub =
         DeepLinkService.instance.targetStream.listen(_onDeepLinkTarget);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _checkTokenIfNeeded();
-      _logTabView(_selectedIndex);
-      if (pending != null) _openDeepLink(pending);
-      LimitedCouponOfferFlow.maybePresent(context);
+      if (!mounted) return;
+      unawaited(_checkTokenIfNeeded());
+      unawaited(_initializeMode(pending));
     });
   }
 
   @override
   void dispose() {
+    _partnerAccess.removeListener(_partnerChanged);
+    if (widget.partnerAccess == null) _partnerAccess.dispose();
     _deepLinkTabSub?.cancel();
     _deepLinkTargetSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
@@ -71,7 +217,7 @@ class _MainAppScreenState extends State<MainAppScreen> with WidgetsBindingObserv
     if (state == AppLifecycleState.resumed) {
       // 앱이 포그라운드로 돌아올 때 토큰 상태 확인 및 타이머 재설정
       _checkTokenIfNeeded();
-      LimitedCouponOfferFlow.maybePresent(context);
+      _presentGeneralOffers();
     } else if (state == AppLifecycleState.paused) {
       // 백그라운드로 갈 때 타이머 취소 (배터리 절약)
       ApiClient.cancelTokenRefreshTimer();
@@ -92,17 +238,42 @@ class _MainAppScreenState extends State<MainAppScreen> with WidgetsBindingObserv
 
   void _onDeepLinkTarget(DeepLinkTarget target) {
     if (!mounted) return;
-    _popToThisRoute();
-    setState(() => _selectedIndex = target.tabIndex);
-    _logTabView(target.tabIndex);
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      await _openDeepLink(target);
-      // 앱이 이미 포그라운드인 채로 딥링크(푸시 탭 등)를 받은 경우.
-      // 화·목 골라받기처럼 쿠폰 탭 진입 시 바로 보여야 하는 오퍼를 놓치지 않게
-      // 콜드 스타트·앱 재개 때와 같이 여기서도 다시 확인한다.
-      if (mounted) LimitedCouponOfferFlow.maybePresent(context);
-    });
+    _navigationGeneration++;
+    _queuedDeepLink = target;
+    if (!_handlingDeepLink) unawaited(_handleQueuedDeepLinks());
+  }
+
+  Future<void> _handleQueuedDeepLinks() async {
+    _handlingDeepLink = true;
+    try {
+      while (mounted && _queuedDeepLink != null) {
+        var target = _queuedDeepLink!;
+        _queuedDeepLink = null;
+        final allowed = await (_partnerShellKey.currentState?.confirmExit() ??
+            Future.value(true));
+        if (!mounted) return;
+        // Coalesce links received while the same discard dialog is open.
+        target = _queuedDeepLink ?? target;
+        _queuedDeepLink = null;
+        DeepLinkService.instance.acknowledgeTarget(target, cancelled: !allowed);
+        if (!allowed) continue;
+        final navigation = _navigationGeneration;
+        _popToThisRoute();
+        setState(() {
+          _initializingMode = false;
+          _selectedIndex = target.tabIndex;
+        });
+        DeepLinkService.instance.activateTarget(target);
+        _logTabView(target.tabIndex);
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!mounted || navigation != _navigationGeneration) return;
+          await _openDeepLink(target);
+          _presentGeneralOffers();
+        });
+      }
+    } finally {
+      _handlingDeepLink = false;
+    }
   }
 
   void _popToThisRoute() {
@@ -146,7 +317,10 @@ class _MainAppScreenState extends State<MainAppScreen> with WidgetsBindingObserv
   Widget _buildSideScreen() {
     switch (_selectedIndex) {
       case AppTab.event:
-        return const HomeContent();
+        return HomeContent(
+            onEnterPartner: _partnerAccess.isOwner
+                ? () => unawaited(_enterPartner())
+                : null);
       case AppTab.my:
         return const MyScreen();
       default:
@@ -196,6 +370,9 @@ class _MainAppScreenState extends State<MainAppScreen> with WidgetsBindingObserv
 
   @override
   Widget build(BuildContext context) {
+    if (_initializingMode) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
     // 선택된 탭: 기존 남색 유지, 미선택 탭: 좀 더 투명하게 표시
     const Color selectedColor = Color(0xFF312E81);
     const Color unselectedColor = Color(0x999CA3AF); // 기존 색상에서 알파(투명도)만 낮춤

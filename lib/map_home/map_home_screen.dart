@@ -594,7 +594,8 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
   }
 
   Widget _buildMap(double overlayBottom) {
-    if (!isNaverMapConfigured) {
+    // SDK 초기화 전(초기화 실패·위젯 테스트)에 NaverMap 을 그리면 assert 로 죽는다.
+    if (!isNaverMapConfigured || !naverMapReady) {
       return const _MapPlaceholder();
     }
     final start = _startTarget ?? LocationHelper.fallbackFor(null).$1;
