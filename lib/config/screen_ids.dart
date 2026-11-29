@@ -10,7 +10,8 @@ class ScreenIds {
   static const String partnerBenefits = 'partner.benefits';
   static const String partnerContent = 'partner.content';
   static const String partnerReports = 'partner.reports';
-  static const String partnerPlan = 'partner.plan';
+  /// 파트너 모드 로그인(매장 검색 + PIN). MY → '파트너 모드로 전환'.
+  static const String partnerLogin = 'partner.login';
 
   static const String home = 'home';
   static const String homeMission = 'home.mission';

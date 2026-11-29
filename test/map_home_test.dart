@@ -115,6 +115,51 @@ void main() {
     });
   });
 
+  group('쿠폰·스탬프·찜 칩은 OR', () {
+    bool m({
+      bool coupon = false,
+      bool stamp = false,
+      bool fav = false,
+      bool c = false,
+      bool s = false,
+      bool f = false,
+      bool lock = false,
+    }) =>
+        matchesBenefitChips(
+          hasCoupon: coupon,
+          earningStamp: stamp,
+          isFavorite: fav,
+          couponOnly: c,
+          stampOnly: s,
+          favoriteOnly: f,
+          requireFavorite: lock,
+        );
+
+    test('아무것도 안 고르면 모두 보인다', () {
+      expect(m(), isTrue);
+    });
+
+    test('쿠폰을 켠 채 스탬프를 켜면 스탬프만 있는 곳도 더해진다', () {
+      expect(m(stamp: true, c: true), isFalse);
+      expect(m(stamp: true, c: true, s: true), isTrue);
+      expect(m(coupon: true, c: true, s: true), isTrue);
+      expect(m(c: true, s: true), isFalse);
+    });
+
+    test('쿠폰을 켠 채 찜을 켜면 찜한 곳도 더해진다', () {
+      expect(m(fav: true, c: true), isFalse);
+      expect(m(fav: true, c: true, f: true), isTrue);
+      expect(m(coupon: true, c: true, f: true), isTrue);
+    });
+
+    test('마이페이지 찜한 식당은 찜 AND (쿠폰 OR 스탬프)', () {
+      expect(m(coupon: true, c: true, lock: true), isFalse);
+      expect(m(fav: true, lock: true), isTrue);
+      expect(m(fav: true, c: true, lock: true), isFalse);
+      expect(m(fav: true, stamp: true, c: true, s: true, lock: true), isTrue);
+    });
+  });
+
   group('MapStore 마커 상태', () {
     test('쿠폰이 스탬프보다 먼저다', () {
       expect(

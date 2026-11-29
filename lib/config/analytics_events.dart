@@ -23,6 +23,10 @@ class AnalyticsEvents {
   AnalyticsEvents._();
   static const AnalyticsEvent partnerAccessFailed = AnalyticsEvent._('partner_access_failed');
   static const AnalyticsEvent partnerModeEnter = AnalyticsEvent._('partner_mode_enter');
+  /// MY 의 '파트너 모드' 진입 시도. result: owner / non_owner / signed_out / unavailable.
+  static const AnalyticsEvent partnerModeEntryTry = AnalyticsEvent._('partner_mode_entry_try');
+  /// 파트너 모드 로그인(매장 PIN). result: success / wrongPin / locked / blocked / failed.
+  static const AnalyticsEvent partnerPinLogin = AnalyticsEvent._('partner_pin_login');
   static const AnalyticsEvent partnerRequestFailed = AnalyticsEvent._('partner_request_failed');
   static const AnalyticsEvent partnerReportOpenFailed = AnalyticsEvent._('partner_report_open_failed');
 

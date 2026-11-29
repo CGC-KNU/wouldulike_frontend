@@ -201,8 +201,8 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
   RestaurantFilterController? _ownFilters;
   RestaurantFilterController get _filters =>
       widget.filterController ??
-      (_ownFilters ??= RestaurantFilterController(
-          favoriteOnly: widget.lockFavoritesOnly));
+      (_ownFilters ??=
+          RestaurantFilterController(favoriteOnly: widget.lockFavoritesOnly));
 
   String get _selectedCategory => _filters.category;
   set _selectedCategory(String value) => _filters.category = value;
@@ -945,17 +945,36 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
                   _selectedCategory,
             )
             .toList();
-    if (_favoriteOnly) {
-      list = list.where((r) => _isFavoriteAffiliateRestaurant(r.id)).toList();
-    }
-    if (_couponOnly) {
-      list = list.where((r) => _usableCouponCount(r.id) > 0).toList();
-    }
-    if (_stampOnly) {
-      list = list.where(_isEarningStamp).toList();
-    }
+    // 쿠폰·스탬프·찜 칩은 고른 것 중 하나라도 맞으면 보인다(OR) — matchesBenefitChips.
+    list = list
+        .where((r) => matchesBenefitChips(
+              hasCoupon: _usableCouponCount(r.id) > 0,
+              earningStamp: _isEarningStamp(r),
+              isFavorite: _isFavoriteAffiliateRestaurant(r.id),
+              couponOnly: _couponOnly,
+              stampOnly: _stampOnly,
+              favoriteOnly: _favoriteOnly,
+              requireFavorite: widget.lockFavoritesOnly,
+            ))
+        .toList();
     _sortAffiliates(list);
     return list;
+  }
+
+  /// 찜한 일반 식당 저장본에도 지금 검색어·대학가를 적용한다. 저장본은 서버 검색을 거치지 않아
+  /// 그대로 두면 검색어나 대학가와 상관없는 찜 식당이 남았다.
+  bool _generalMatchesQueryAndCampus(GeneralRestaurantSummary restaurant) {
+    final query = _normalizeForSearch(_searchQuery);
+    if (query.isNotEmpty &&
+        !_normalizeForSearch(restaurant.name).contains(query)) {
+      return false;
+    }
+    if (_selectedCampus != kCampusFilterAll &&
+        restaurant.campus != null &&
+        restaurant.campus != _selectedCampus) {
+      return false;
+    }
+    return true;
   }
 
   /// 찜한 일반 식당 목록.
@@ -968,21 +987,24 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
       );
 
   List<GeneralRestaurantSummary> get _filteredGeneralRestaurants {
-    // 쿠폰·스탬프 필터가 켜지면 일반 식당은 해당 혜택이 없으므로 숨긴다.
-    if (_hasBenefitFilter) return const [];
+    // 일반 식당은 쿠폰·스탬프가 없다. 찜 칩이 켜져 있으면(쿠폰·스탬프와 OR) 찜한 곳만,
+    // 쿠폰·스탬프만 켜져 있으면 숨긴다. 마이페이지 '찜한 식당'에서 쿠폰·스탬프를 고르면
+    // 찜 AND 혜택이라 일반 식당은 맞을 수 없다.
+    if (widget.lockFavoritesOnly && _hasBenefitFilter) return const [];
     if (_favoriteOnly) {
-      final favorites = _selectedCategory == 'ALL'
-          ? _favoriteGeneralRestaurants
-          : _favoriteGeneralRestaurants
-              .where(
-                (restaurant) =>
-                    _normalizedCategoryForState(restaurant.category) ==
+      final favorites = _favoriteGeneralRestaurants
+          .where(_generalMatchesQueryAndCampus)
+          .where(
+            (restaurant) =>
+                _selectedCategory == 'ALL' ||
+                _normalizedCategoryForState(restaurant.category) ==
                     _selectedCategory,
-              )
-              .toList();
+          )
+          .toList();
       favorites.sort((a, b) => a.name.compareTo(b.name));
       return favorites;
     }
+    if (_hasBenefitFilter) return const [];
     final list = _selectedCategory == 'ALL'
         ? List<GeneralRestaurantSummary>.from(_generalRestaurants)
         : _generalRestaurants
@@ -1542,6 +1564,9 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
         ));
       }
       _filters.setStores(stores);
+      if (!_isLoading && _lastLoadedQuery != null) {
+        _filters.publishedQuery.value = _lastLoadedQuery!.trim();
+      }
     });
   }
 
@@ -2087,17 +2112,22 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
     if (hasQuery) {
       title = '‘$query’ 검색 결과가 없어요';
       description = '철자를 확인하거나\n다른 카테고리에서 찾아보세요';
-    } else if (_favoriteOnly) {
+    } else if (_favoriteOnly &&
+        (widget.lockFavoritesOnly || !_hasBenefitFilter)) {
       title = _favoriteCount == 0 ? '아직 찜한 식당이 없어요' : '조건에 맞는 찜한 식당이 없어요';
       description = _favoriteCount == 0
           ? '식당 카드의 하트를 눌러\n자주 가는 곳을 모아보세요'
           : '필터를 끄면 찜한 식당을\n모두 볼 수 있어요';
-    } else if (_hasBenefitFilter) {
-      title = _couponOnly && !_stampOnly
-          ? '쓸 수 있는 쿠폰이 있는 식당이 없어요'
-          : (!_couponOnly && _stampOnly
-              ? '스탬프를 적립 중인 식당이 없어요'
-              : '조건에 맞는 식당이 없어요');
+    } else if (_hasBenefitFilter || _favoriteOnly) {
+      // 칩은 OR — 고른 것 중 어느 것에도 해당하는 식당이 없을 때.
+      final picked = [
+        if (_couponOnly) '쓸 수 있는 쿠폰',
+        if (_stampOnly) '적립 중인 스탬프',
+        if (_favoriteOnly) '찜',
+      ];
+      title = picked.length == 1
+          ? (_couponOnly ? '쓸 수 있는 쿠폰이 있는 식당이 없어요' : '스탬프를 적립 중인 식당이 없어요')
+          : '${picked.join(' · ')}에 해당하는 식당이 없어요';
       description = '필터를 끄면 근처 식당을\n모두 볼 수 있어요';
     } else if (isFiltered) {
       title = '${_resolveCategoryMeta(_selectedCategory).label} 식당이 아직 없어요';

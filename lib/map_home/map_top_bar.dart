@@ -16,6 +16,7 @@ class MapTopBar extends StatelessWidget {
     required this.searchFocusNode,
     required this.onSearchSubmitted,
     required this.onOpenCoupons,
+    this.onEnterPartner,
   });
 
   final RestaurantFilterController filters;
@@ -23,6 +24,9 @@ class MapTopBar extends StatelessWidget {
   final FocusNode searchFocusNode;
   final ValueChanged<String> onSearchSubmitted;
   final VoidCallback onOpenCoupons;
+
+  /// 사장님 계정일 때 로고 줄 오른쪽에 '파트너' 스위치를 둔다. null 이면 숨긴다.
+  final VoidCallback? onEnterPartner;
 
   static const double logoHeight = 34;
   static const double searchHeight = 48;
@@ -39,19 +43,23 @@ class MapTopBar extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         const SizedBox(height: 6),
-        const SizedBox(
+        SizedBox(
           height: logoHeight,
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 18),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: WouldULikeWordmark(
-                scale: 0.95,
-                shadows: [
-                  Shadow(color: Colors.white, blurRadius: 6),
-                  Shadow(color: Colors.white, blurRadius: 12),
-                ],
-              ),
+            padding: const EdgeInsets.only(left: 18, right: 16),
+            child: Row(
+              children: [
+                const WouldULikeWordmark(
+                  scale: 0.95,
+                  shadows: [
+                    Shadow(color: Colors.white, blurRadius: 6),
+                    Shadow(color: Colors.white, blurRadius: 12),
+                  ],
+                ),
+                const Spacer(),
+                if (onEnterPartner != null)
+                  _PartnerSwitch(onTurnOn: onEnterPartner!),
+              ],
             ),
           ),
         ),
@@ -224,6 +232,64 @@ class MapTopBar extends StatelessWidget {
     AnalyticsLogger.logEvent(
       AnalyticsEvents.affiliateFilterClick,
       parameters: {'filter': filter, 'enabled': enabled, 'surface': 'map'},
+    );
+  }
+}
+
+/// 사장님 계정의 '파트너 모드' 켜기 — 지도 홈 로고 줄 오른쪽 끝. 일반 모드 화면이라 늘 꺼진 모습이다.
+/// 켜면 사장님 화면으로 들어가고, 거기서 끄면 다시 이 지도 홈으로 돌아온다.
+class _PartnerSwitch extends StatelessWidget {
+  const _PartnerSwitch({required this.onTurnOn});
+
+  final VoidCallback onTurnOn;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: '파트너 모드로 전환',
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(17),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(17),
+          onTap: onTurnOn,
+          child: Container(
+            height: 30,
+            padding: const EdgeInsets.only(left: 10, right: 2),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(17),
+              boxShadow: const [
+                BoxShadow(
+                    color: Color(0x1F000000),
+                    blurRadius: 8,
+                    offset: Offset(0, 2)),
+              ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  '파트너',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF050072),
+                  ),
+                ),
+                Transform.scale(
+                  scale: 0.72,
+                  child: Switch.adaptive(
+                    value: false,
+                    activeTrackColor: const Color(0xFF050072),
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    onChanged: (_) => onTurnOn(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

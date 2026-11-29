@@ -197,8 +197,7 @@ enum PartnerSection {
   restaurant,
   benefits,
   content,
-  reports,
-  plan;
+  reports;
 
   bool get isStoreManagement =>
       this == PartnerSection.restaurant || this == PartnerSection.benefits;
@@ -214,7 +213,6 @@ class PartnerNavigation extends StatelessWidget {
     PartnerSection.restaurant: ('매장', Icons.storefront_outlined),
     PartnerSection.content: ('콘텐츠', Icons.photo_library_outlined),
     PartnerSection.reports: ('리포트', Icons.description_outlined),
-    PartnerSection.plan: ('플랜', Icons.receipt_long_outlined),
   };
   @override
   Widget build(BuildContext context) => DecoratedBox(

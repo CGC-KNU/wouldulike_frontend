@@ -78,8 +78,8 @@ class _MainAppScreenState extends State<MainAppScreen>
         return;
       }
       _partnerRouteOpen = true;
-      // 사장님 모드에서 돌아오면 전환 토글이 있는 이벤트 탭(HomeContent)에 둔다.
-      _selectedIndex = AppTab.event;
+      // 사장님 모드에서 돌아오면 '파트너' 스위치가 있는 지도 홈(로고 줄 오른쪽)에 둔다.
+      _selectedIndex = AppTab.home;
       AnalyticsLogger.logEvent(AnalyticsEvents.partnerModeEnter);
       await Navigator.of(context).push(MaterialPageRoute<void>(
           allowSnapshotting: false,
@@ -97,6 +97,37 @@ class _MainAppScreenState extends State<MainAppScreen>
         _presentGeneralOffers();
       }
     }
+  }
+
+  /// MY 의 '파트너 모드' 진입 시도. 점주가 아니어도 누를 수 있고, 권한을 새로 확인한 뒤
+  /// 점주면 바로 들어간다. 결과를 돌려줘서 MY 가 로그인 안내·점주 전용 안내를 띄운다.
+  Future<PartnerAccess> _tryEnterPartner() async {
+    final allowed = await _partnerAccess.check();
+    final result = !mounted
+        ? PartnerAccess.unavailable
+        : allowed
+            ? PartnerAccess.owner
+            : switch (_partnerAccess.state) {
+                PartnerAccess.signedOut => PartnerAccess.signedOut,
+                PartnerAccess.nonOwner => PartnerAccess.nonOwner,
+                _ => PartnerAccess.unavailable,
+              };
+    AnalyticsLogger.logEvent(
+      AnalyticsEvents.partnerModeEntryTry,
+      parameters: {
+        AnalyticsEvents.paramResult: switch (result) {
+          PartnerAccess.owner => 'owner',
+          PartnerAccess.nonOwner => 'non_owner',
+          PartnerAccess.signedOut => 'signed_out',
+          _ => 'unavailable',
+        },
+      },
+    );
+    if (result == PartnerAccess.owner) {
+      // 사장님 화면이 닫힐 때까지 기다리지 않는다 — MY 의 로딩 표시는 바로 끝낸다.
+      unawaited(_enterPartner(revalidate: false));
+    }
+    return result;
   }
 
   Future<void> _waitForEntryTransition(ModalRoute<dynamic> route) async {
@@ -130,7 +161,8 @@ class _MainAppScreenState extends State<MainAppScreen>
     if (!mounted || navigation != _navigationGeneration) return;
     // An explicit destination keeps its existing deep-link behavior. Otherwise
     // enter once per app screen; periodic checks must not undo a manual switch.
-    if (owner && pending == null) {
+    // 붙은 매장 없이 '모든 매장 계정'(팀)만인 경우는 자동으로 들이지 않는다 — MY 에서 들어간다.
+    if (owner && pending == null && _partnerAccess.stores.isNotEmpty) {
       await _enterPartner(revalidate: false);
     }
     if (!mounted || navigation != _navigationGeneration) return;
@@ -317,12 +349,10 @@ class _MainAppScreenState extends State<MainAppScreen>
   Widget _buildSideScreen() {
     switch (_selectedIndex) {
       case AppTab.event:
-        return HomeContent(
-            onEnterPartner: _partnerAccess.isOwner
-                ? () => unawaited(_enterPartner())
-                : null);
+        // 파트너 모드 스위치는 이벤트 탭이 아니라 지도 홈 로고 줄 오른쪽에 있다.
+        return const HomeContent();
       case AppTab.my:
-        return const MyScreen();
+        return MyScreen(onTryPartnerMode: _tryEnterPartner);
       default:
         return const SizedBox.shrink();
     }
@@ -340,7 +370,11 @@ class _MainAppScreenState extends State<MainAppScreen>
               offstage: !onMapHome,
               child: TickerMode(
                 enabled: onMapHome,
-                child: const MapHomeScreen(),
+                child: MapHomeScreen(
+                  onEnterPartner: _partnerAccess.isOwner
+                      ? () => unawaited(_enterPartner())
+                      : null,
+                ),
               ),
             ),
           ),

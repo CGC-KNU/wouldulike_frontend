@@ -18,9 +18,18 @@ enum PartnerAccess {
 }
 
 class PartnerStore {
-  const PartnerStore(this.id, this.name);
+  const PartnerStore(this.id, this.name, {this.role = '', this.campus = ''});
   final int id;
   final String name;
+
+  /// 대학가(경북대·영남대·계명대). 모든 매장 계정의 매장 목록에만 실린다 — 모르면 비어 있다.
+  final String campus;
+
+  /// 이 매장에서의 역할 — 'OWNER'(사장님, 매장에 처음 붙은 계정) / 'STAFF'(직원).
+  /// 모든 매장 계정이 드롭다운으로 고른 매장은 비어 있다.
+  final String role;
+
+  bool get isStoreOwner => role == 'OWNER';
 }
 
 class PartnerAccessController extends ChangeNotifier
@@ -40,6 +49,9 @@ class PartnerAccessController extends ChangeNotifier
   final Future<int?> Function() _loadUser;
   PartnerAccess state = PartnerAccess.unknown;
   List<PartnerStore> stores = const [];
+
+  /// 모든 매장을 열 수 있는 팀 계정(서버 PartnerAllAccess). 붙은 매장이 없어도 파트너다.
+  bool allAccess = false;
   int? userId;
   int _generation = 0;
   Future<bool>? _pending;
@@ -85,6 +97,7 @@ class PartnerAccessController extends ChangeNotifier
     _expiry?.cancel();
     state = next;
     stores = const [];
+    allAccess = false;
     userId = null;
     if (!_disposed) notifyListeners();
   }
@@ -139,10 +152,12 @@ class PartnerAccessController extends ChangeNotifier
             raw['name'] is! String) {
           throw const FormatException('매장 응답');
         }
-        parsed.add(
-            PartnerStore(raw['restaurant_id'] as int, raw['name'] as String));
+        parsed.add(PartnerStore(
+            raw['restaurant_id'] as int, raw['name'] as String,
+            role: raw['role'] is String ? raw['role'] as String : ''));
       }
-      if (me['is_partner'] != true || parsed.isEmpty) {
+      final all = me['all_access'] == true;
+      if (me['is_partner'] != true || (parsed.isEmpty && !all)) {
         clear(PartnerAccess.nonOwner);
         return false;
       }
@@ -155,6 +170,7 @@ class PartnerAccessController extends ChangeNotifier
       }
       userId = id;
       stores = List.unmodifiable(parsed);
+      allAccess = all;
       state = PartnerAccess.owner;
       _expiry?.cancel();
       _expiry = Timer(const Duration(seconds: 30), () => clear());

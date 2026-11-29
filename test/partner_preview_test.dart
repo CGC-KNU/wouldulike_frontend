@@ -139,39 +139,6 @@ void main() {
                 }
               ]
             },
-          'plan' => {
-              ...home,
-              'plans': [
-                {
-                  'id': 'FREE',
-                  'displayName': 'Free',
-                  'price': '0원',
-                  'priceSub': '/ 월',
-                  'features': [
-                    {'text': '쿠폰·스탬프 기본 운영', 'bold': false}
-                  ]
-                },
-                {
-                  'id': 'BOOST',
-                  'displayName': 'Boost',
-                  'price': '30,000원',
-                  'priceSub': '/ 월',
-                  'features': [
-                    {'text': '테마 기획전 보장 편입', 'bold': true},
-                    {'text': '홍보물 제작·비치 (포스터·QR 스티커)', 'bold': true}
-                  ]
-                },
-                {
-                  'id': 'CONTENT',
-                  'displayName': 'Premium',
-                  'price': '80,000원~',
-                  'priceSub': '/ 월',
-                  'features': [
-                    {'text': '인스타 단독 콘텐츠 월 1건', 'bold': true}
-                  ]
-                },
-              ]
-            },
           _ => home,
         };
     for (final size in [
@@ -224,9 +191,7 @@ void main() {
           expect(tester.takeException(), isNull,
               reason: 'scrolled $section / $size / $scale');
         }
-        if (size.width == 390 &&
-            (section == PartnerSection.benefits ||
-                section == PartnerSection.plan)) {
+        if (size.width == 390 && section == PartnerSection.benefits) {
           await captureScreen(tester, 'partner.design.$screenshotIndex.bottom');
         }
       }

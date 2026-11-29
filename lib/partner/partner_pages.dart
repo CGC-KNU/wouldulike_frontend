@@ -24,9 +24,29 @@ List<Map<String, dynamic>> _rows(dynamic v) => v is List
     : [];
 String _text(dynamic v, [String fallback = '—']) =>
     v == null || '$v'.isEmpty ? fallback : '$v';
-String _won(dynamic v) => v == null
-    ? '미확인'
-    : '${v.toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (m) => '${m[1]},')}원';
+
+/// 「월간 리포트」 카드 상태 — 아래 「받은 리포트」가 1건 이상이면 그것부터 말한다(1129).
+/// 서버(대시보드 reportStatus)가 계약 시작일이 비었다고 `unknown_start` 를 줘도, 목록에 리포트가 있는데
+/// 카드가 「등록되지 않았습니다」라고 하면 화면이 스스로 모순이다. 서버가 고쳐진 뒤에도 같은 결과라 해가 없다.
+Map<String, dynamic> reportStatusWithReceived(
+    Map<String, dynamic> status, int received) {
+  if (received <= 0 || status['state'] == 'available') return status;
+  return {...status, 'state': 'available', 'available_count': received};
+}
+
+/// 서버 시각(ISO, UTC 포함)을 한국 날짜 「2026.11.25」로. 못 읽으면 받은 글자 그대로.
+/// 리포트·신청 목록에 `2026-11-25T04:35:36.658000+00:00` 이 그대로 보였다(1129).
+String partnerDate(dynamic v) {
+  final parsed = v is String ? DateTime.tryParse(v) : null;
+  if (parsed == null) return _text(v);
+  // 날짜만 온 값(2026-11-25)은 이미 한국 날짜다 — 시각대를 옮기지 않는다
+  final d = v is String && v.length <= 10
+      ? parsed
+      : parsed.toUtc().add(const Duration(hours: 9));
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${d.year}.${two(d.month)}.${two(d.day)}';
+}
+
 const _fields = {
   'description': '매장 소개',
   'phone_number': '전화번호',
@@ -169,7 +189,6 @@ class PartnerPageState extends State<PartnerPage> {
       PartnerSection.benefits => ('benefits', ScreenIds.partnerBenefits),
       PartnerSection.content => ('home', ScreenIds.partnerContent),
       PartnerSection.reports => ('reports', ScreenIds.partnerReports),
-      PartnerSection.plan => ('plan', ScreenIds.partnerPlan),
     };
     AnalyticsLogger.logScreen(screen);
     try {
@@ -538,10 +557,6 @@ class PartnerPageState extends State<PartnerPage> {
     );
   }
 
-  String _tierName(dynamic tier) =>
-      const {'FREE': 'Free', 'BOOST': 'Boost', 'CONTENT': 'Premium'}[tier] ??
-      _text(tier, '플랜 미확인');
-
   Widget _pinCard(Map<String, dynamic> store) => Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: PartnerPanel(child: LayoutBuilder(builder: (context, box) {
@@ -583,10 +598,7 @@ class PartnerPageState extends State<PartnerPage> {
     final monthLabel = _text(data['month']).replaceFirstMapped(
         RegExp(r'^(\d{4})-(\d{2})$'),
         (match) => '${match[1]} ${int.parse(match[2]!)}월');
-    final billing = _map(data['billing']),
-        invoice = _map(billing['invoice']),
-        manager = _map(data['manager']),
-        promo = _map(data['promo']);
+    final manager = _map(data['manager']), promo = _map(data['promo']);
     return [
       Padding(
           padding: const EdgeInsets.only(top: 4, bottom: 18),
@@ -609,18 +621,11 @@ class PartnerPageState extends State<PartnerPage> {
                       runSpacing: 6,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
+                        // 플랜(요금제) 이름·가격은 앱에 두지 않는다 — 스토어 심사(앱 안 광고 상품의
+                        // 외부 결제 안내로 보일 수 있음). 플랜·요금은 웹 대시보드에서만 본다.
                         Text(_text(store['name']),
                             style: const TextStyle(
                                 fontSize: 17, fontWeight: FontWeight.w700)),
-                        PartnerBadge(_tierName(store['tier']),
-                            color: store['tier'] == 'FREE'
-                                ? PartnerDesign.muted
-                                : Colors.white,
-                            background: store['tier'] == 'CONTENT'
-                                ? PartnerDesign.periwinkle
-                                : store['tier'] == 'BOOST'
-                                    ? PartnerDesign.navy
-                                    : PartnerDesign.tint),
                       ]),
                   const SizedBox(height: 5),
                   Text(
@@ -658,35 +663,6 @@ class PartnerPageState extends State<PartnerPage> {
           _line('스탬프 카드', '${store['stamp_count']}개'),
         if (_text(store['stamp_reward'], '').isNotEmpty)
           _line('스탬프 보상', store['stamp_reward']),
-      ]),
-      _card('이용 요금', [
-        _line('월 계약금액', _won(billing['monthly_fee'])),
-        _line(
-            '납부 주기',
-            billing['pay_cycle'] == 'LUMP'
-                ? '일시납'
-                : billing['pay_cycle'] == 'MONTHLY'
-                    ? '월납'
-                    : billing['pay_cycle']),
-        if (invoice.isEmpty)
-          const Text('아직 계산서가 발행되지 않았습니다.',
-              style: TextStyle(fontSize: 12, color: PartnerDesign.muted))
-        else
-          Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(_won(invoice['total']),
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
-                PartnerBadge(invoice['paid_at'] != null ? '입금 확인' : '입금 대기',
-                    color: invoice['paid_at'] != null
-                        ? PartnerDesign.green
-                        : PartnerDesign.amber,
-                    background: invoice['paid_at'] != null
-                        ? const Color(0xFFECFDF5)
-                        : const Color(0xFFFFFBEB)),
-              ]),
       ]),
       _card('담당자 · 홍보물', [
         Row(children: [
@@ -969,7 +945,7 @@ class PartnerPageState extends State<PartnerPage> {
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   _status(r['status']),
-                                  Text(_text(r['created_at']),
+                                  Text(partnerDate(r['created_at']),
                                       style: const TextStyle(
                                           fontSize: 11.5,
                                           color: PartnerDesign.muted)),
@@ -1084,7 +1060,10 @@ class PartnerPageState extends State<PartnerPage> {
   List<Widget> _reports(Map<String, dynamic> data) {
     final reports = _rows(data['reports']);
     return [
-      _card('월간 리포트', [_reportState(_map(_extra['report_status']))]),
+      _card('월간 리포트', [
+        _reportState(reportStatusWithReceived(
+            _map(_extra['report_status']), reports.length))
+      ]),
       _card(
           '받은 리포트',
           reports.isEmpty
@@ -1104,7 +1083,7 @@ class PartnerPageState extends State<PartnerPage> {
                                 size: 20, color: PartnerDesign.periwinkle)),
                         title: Text(_text(r['title'])),
                         subtitle: Text(
-                            '${_text(r['sent_at'] ?? r['linked_at'] ?? r['created_at'])}\n${_text(r['summary'], '')}'),
+                            '${partnerDate(r['sent_at'] ?? r['linked_at'] ?? r['created_at'])}\n${_text(r['summary'], '')}'),
                         trailing: const Icon(Icons.open_in_new),
                         onTap: _busy
                             ? null
@@ -1135,117 +1114,6 @@ class PartnerPageState extends State<PartnerPage> {
                               },
                       ))
                   .toList())
-    ];
-  }
-
-  List<Widget> _plan(Map<String, dynamic> data) {
-    final store = _map(data['store']), billing = _map(data['billing']);
-    return [
-      _card(
-          '현재 계약',
-          [
-            Align(
-                alignment: Alignment.centerLeft,
-                child: PartnerBadge(_tierName(store['tier']))),
-            _line('월 계약금액', _won(billing['monthly_fee'])),
-            const Text('부가세 별도',
-                style: TextStyle(fontSize: 11.5, color: PartnerDesign.muted)),
-            _line('계약 종료일', store['contract_ends_on'])
-          ],
-          color: PartnerDesign.tint),
-      ..._rows(data['plans']).map((p) {
-        final current = p['id'] == store['tier'];
-        final boost = p['id'] == 'BOOST', premium = p['id'] == 'CONTENT';
-        final accent = premium
-            ? PartnerDesign.periwinkle
-            : boost
-                ? const Color(0xFFD97706)
-                : PartnerDesign.muted;
-        return Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: PartnerPanel(
-              padding: const EdgeInsets.all(20),
-              borderColor: current ? accent : accent.withValues(alpha: .18),
-              gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: premium
-                      ? const [Color(0xFFEEF2FF), Color(0xFFFAF5FF)]
-                      : boost
-                          ? const [Color(0xFFFFFBEB), Color(0xFFFFF7ED)]
-                          : const [Color(0xFFF9FAFB), Color(0xFFF3F4F6)]),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                  color: accent.withValues(alpha: .12),
-                                  borderRadius: BorderRadius.circular(12)),
-                              child: Icon(
-                                  premium
-                                      ? Icons.workspace_premium_outlined
-                                      : boost
-                                          ? Icons.bolt_outlined
-                                          : Icons.eco_outlined,
-                                  color: accent,
-                                  size: 24)),
-                          Text(_text(p['displayName']),
-                              style: const TextStyle(
-                                  fontSize: 18, fontWeight: FontWeight.w700)),
-                          if (current)
-                            PartnerBadge('현재 이용 중',
-                                color: Colors.white, background: accent),
-                          if (boost)
-                            const PartnerBadge('추천',
-                                color: PartnerDesign.amber,
-                                background: Color(0xFFFEF3C7)),
-                        ]),
-                    const SizedBox(height: 18),
-                    Text.rich(TextSpan(children: [
-                      TextSpan(
-                          text: _text(p['price']),
-                          style: const TextStyle(
-                              fontSize: 28, fontWeight: FontWeight.w800)),
-                      TextSpan(
-                          text: ' ${_text(p['priceSub'], '')} · 기준 가격',
-                          style: const TextStyle(
-                              fontSize: 11.5, color: PartnerDesign.muted)),
-                    ])),
-                    Divider(color: accent.withValues(alpha: .18)),
-                    ..._rows(p['features']).map((f) => Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Padding(
-                                  padding: const EdgeInsets.only(top: 3),
-                                  child: Icon(Icons.check,
-                                      size: 16, color: accent)),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                  child: Text(_text(f['text']),
-                                      style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: f['bold'] == true
-                                              ? FontWeight.w600
-                                              : FontWeight.w400,
-                                          color: f['bold'] == true
-                                              ? PartnerDesign.ink
-                                              : PartnerDesign.muted))),
-                            ]))),
-                  ]),
-            ));
-      }),
-      _card('플랜 변경 안내', [
-        const Text('실제 계약금액은 현재 계약을 기준으로 합니다. 변경은 담당자에게 문의해 주세요.',
-            style: TextStyle(fontSize: 12, color: PartnerDesign.muted))
-      ]),
     ];
   }
 
@@ -1318,7 +1186,6 @@ class PartnerPageState extends State<PartnerPage> {
             PartnerSection.benefits => _benefits(data),
             PartnerSection.content => _content(data),
             PartnerSection.reports => _reports(data),
-            PartnerSection.plan => _plan(data),
           };
     final (title, description) = switch (section) {
       PartnerSection.home => ('', ''),
@@ -1326,7 +1193,6 @@ class PartnerPageState extends State<PartnerPage> {
       PartnerSection.benefits => ('식당 관리', '쿠폰·스탬프 혜택을 확인하고 변경을 신청하세요.'),
       PartnerSection.content => ('콘텐츠', '우리 매장을 위해 진행한 콘텐츠와 캠페인입니다.'),
       PartnerSection.reports => ('리포트', '매달 한 장으로 정리한 우리 매장의 활동과 변화를 확인하세요.'),
-      PartnerSection.plan => ('이용 플랜', '우리 매장에 맞는 플랜과 계약 정보를 확인하세요.'),
     };
     return ColoredBox(
         color: PartnerDesign.background,

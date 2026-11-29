@@ -74,6 +74,15 @@ class PartnerHomeMetrics extends StatelessWidget {
     final fav = _map(metrics['favorites']);
     final favTotal = fav['total'];
     final favShown = favTotal is num && favTotal > 0;
+    // 홍보 카드 말고 보여 줄 만한 지표가 하나도 없으면(스탬프 미사용 카드는 정보일 뿐이다)
+    // 안내 카드 대신 홍보 성과 하나를 크게 보인다. 홍보 수치도 없으면 예전대로 안내 카드.
+    final promoHasData = total['views'] is num || month['views'] is num;
+    final onlyPromo = promoHasData &&
+        viewsTooFew &&
+        !showIssued &&
+        !showUsed &&
+        !(stampOn && !stampTooFew) &&
+        !favShown;
     final items = [
       promoTotalOnly
           ? _metric('홍보 게시물 도달·조회', '', '조회 ${_number(total['views'], '회')}',
@@ -83,7 +92,8 @@ class PartnerHomeMetrics extends StatelessWidget {
                 if (_date(total['captured_at']).isNotEmpty)
                   '${_date(total['captured_at'])} 수집'
               ].where((s) => s.isNotEmpty).toSet().join(' · '),
-              compact: true)
+              compact: true,
+              big: onlyPromo)
           : _metric(
               '홍보 게시물 도달·조회',
               '$monthLabel 조회 ${_number(month['views'], '회')}',
@@ -98,7 +108,8 @@ class PartnerHomeMetrics extends StatelessWidget {
                 if (_date(month['captured_at']).isNotEmpty)
                   '${_date(month['captured_at'])} 수집'
               ].where((s) => s.isNotEmpty).toSet().join(' · '),
-              compact: true),
+              compact: true,
+              big: onlyPromo),
       if (!viewsTooFew)
         _metric('매장 상세 열람', _number(views['month'], '회'),
             _number(views['total'], '회'),
@@ -142,6 +153,7 @@ class PartnerHomeMetrics extends StatelessWidget {
         else
           _simple('손님 반응', '모으는 중', '쿠폰 사용·상세 열람·찜이 쌓이면 이 자리에 보여드려요'),
     ];
+    if (onlyPromo) items.removeRange(1, items.length);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       LayoutBuilder(builder: (context, box) {
         final columns = box.maxWidth < 330 &&
@@ -202,6 +214,7 @@ class PartnerHomeMetrics extends StatelessWidget {
   Widget _metric(String title, String month, String total,
           {String note = '',
           bool compact = false,
+          bool big = false,
           bool disabled = false,
           (String, String)? secondPair}) =>
       PartnerPanel(
@@ -213,10 +226,10 @@ class PartnerHomeMetrics extends StatelessWidget {
                     const TextStyle(fontSize: 13, color: PartnerDesign.muted)),
             const SizedBox(height: 12),
             _valuePair(title, month, total,
-                compact: compact, disabled: disabled),
+                compact: compact && !big, disabled: disabled),
             if (secondPair != null) ...[
               const SizedBox(height: 5),
-              _valuePair(title, secondPair.$1, secondPair.$2, compact: true),
+              _valuePair(title, secondPair.$1, secondPair.$2, compact: !big),
             ],
             if (note.isNotEmpty) ...[
               const SizedBox(height: 8),

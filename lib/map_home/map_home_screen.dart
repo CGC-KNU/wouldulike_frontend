@@ -31,7 +31,10 @@ import 'store_preview_card.dart';
 ///   고르면 시트를 끝까지 올린다.
 /// 펼침은 상단 검색·칩 줄 바로 아래에서 멈춰, 목록을 보면서도 필터를 바꿀 수 있다.
 class MapHomeScreen extends StatefulWidget {
-  const MapHomeScreen({super.key});
+  const MapHomeScreen({super.key, this.onEnterPartner});
+
+  /// 사장님 계정일 때만 — 로고 줄 오른쪽 '파트너 모드' 스위치. null 이면 스위치를 숨긴다.
+  final VoidCallback? onEnterPartner;
 
   @override
   State<MapHomeScreen> createState() => _MapHomeScreenState();
@@ -66,7 +69,9 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
   bool _syncAgain = false;
 
   LatLon? _startTarget;
-  bool _fitResultsPending = false;
+
+  /// 검색창에서 확정한 검색어. 그 결과가 도착하면 카메라를 맞추고 비운다.
+  String? _pendingFitQuery;
 
   // 시트 단계(비율). build 에서 화면 크기로 다시 계산한다.
   double _minSize = 0.18;
@@ -87,6 +92,7 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
   void initState() {
     super.initState();
     _filters.stores.addListener(_onStoresChanged);
+    _filters.publishedQuery.addListener(_maybeFitResults);
     _filters.campusPicked.addListener(_onCampusPicked);
     _filters.addListener(_syncSearchText);
     DeepLinkService.instance.pendingHomeSheetTab
@@ -103,6 +109,7 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
     DeepLinkService.instance.pendingHomeSheetTab
         .removeListener(_consumePendingSheetTab);
     _filters.stores.removeListener(_onStoresChanged);
+    _filters.publishedQuery.removeListener(_maybeFitResults);
     _filters.campusPicked.removeListener(_onCampusPicked);
     _filters.removeListener(_syncSearchText);
     _filters.dispose();
@@ -253,12 +260,17 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
           _markerSignatures[store.id] = signature;
           toAdd.add(marker);
         }
-        if (toAdd.isNotEmpty) await map.addOverlayAll(toAdd);
+        if (toAdd.isNotEmpty) {
+          await map.addOverlayAll(toAdd);
+          // 검색 결과 1곳을 고른 직후처럼 마커보다 선택이 먼저 오면 아이콘을 다시 맞춘다.
+          if (_selectedId != null && _markers.containsKey(_selectedId)) {
+            await _refreshMarkerIcon(_selectedId);
+          }
+        }
 
         if (_selectedId != null && !nextIds.contains(_selectedId)) {
           if (mounted) setState(() => _selectedId = null);
         }
-        _maybeFitResults();
       } while (_syncAgain && mounted);
     } catch (e) {
       debugPrint('[MapHome] 마커 동기화 실패: $e');
@@ -316,7 +328,8 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
     return null;
   }
 
-  Future<void> _selectStore(int id) async {
+  Future<void> _selectStore(int id,
+      {double? zoom, String source = 'marker'}) async {
     final store = _filters.stores.value.where((s) => s.id == id).firstOrNull;
     if (store == null) return;
     AnalyticsLogger.logEvent(
@@ -325,6 +338,7 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
         AnalyticsEvents.paramRestaurantId: id,
         AnalyticsEvents.paramRestaurantName: store.restaurant.name,
         'benefit': store.benefit.name,
+        'source': source,
       },
     );
     final previous = _selectedId;
@@ -334,6 +348,7 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
     _animateSheetTo(_minSize);
     _moveCamera(
       LatLon(store.restaurant.lat!, store.restaurant.lng!),
+      zoom: zoom,
     );
   }
 
@@ -371,26 +386,48 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
     _filters.requestDetail(store.id);
   }
 
-  /// 검색 직후 결과가 화면에 다 들어오게 카메라를 맞춘다.
+  /// 검색 결과로 카메라를 옮긴다. 방금 확정한 검색어의 결과가 지도에 도착했을 때 한 번만.
+  /// - 1곳: 그 매장으로 확대해 이동하고 마커를 골라 미리보기 카드를 띄운다.
+  /// - 여러 곳(같은 대학가의 비슷한 이름 등): 모두 화면에 들어오게 맞추고 시트를 기본 높이로.
+  ///   대학가를 골라 두었으면 서버 검색이 이미 그 대학가로 좁혀 준다.
   void _maybeFitResults() {
-    if (!_fitResultsPending) return;
+    final pending = _pendingFitQuery;
+    if (pending == null || _map == null) return;
+    if (_filters.publishedQuery.value != pending) return; // 아직 이 검색어의 결과가 아니다
+    _pendingFitQuery = null;
     final stores = _filters.stores.value;
-    if (stores.isEmpty || _filters.searchQuery.trim().isEmpty) return;
-    _fitResultsPending = false;
-    final map = _map;
-    if (map == null) return;
+    if (stores.isEmpty) return; // 결과 없음은 목록의 빈 화면이 안내한다
+
     if (stores.length == 1) {
-      final r = stores.first.restaurant;
-      _moveCamera(LatLon(r.lat!, r.lng!), zoom: 16);
+      unawaited(_selectStore(stores.first.id, zoom: 16.5, source: 'search'));
       return;
     }
-    final bounds = NLatLngBounds.from(
-      stores.map((s) => NLatLng(s.restaurant.lat!, s.restaurant.lng!)),
+
+    final points = stores
+        .map((s) => NLatLng(s.restaurant.lat!, s.restaurant.lng!))
+        .toList();
+    _animateSheetTo(_midSize);
+    final bounds = NLatLngBounds.from(points);
+    // 몇 십 m 안에 몰려 있으면 fitBounds 가 최대 배율까지 당긴다 — 가운데로 적당히 확대만.
+    final span = LocationHelper.distanceMeters(
+      LatLon(bounds.southWest.latitude, bounds.southWest.longitude),
+      LatLon(bounds.northEast.latitude, bounds.northEast.longitude),
     );
-    final update =
-        NCameraUpdate.fitBounds(bounds, padding: const EdgeInsets.all(56));
-    update.setAnimation(duration: const Duration(milliseconds: 450));
-    unawaited(map.updateCamera(update));
+    if (span < 150) {
+      _moveCamera(
+        LatLon(
+          (bounds.southWest.latitude + bounds.northEast.latitude) / 2,
+          (bounds.southWest.longitude + bounds.northEast.longitude) / 2,
+        ),
+        zoom: 17,
+      );
+      return;
+    }
+    final update = NCameraUpdate.fitBounds(
+      bounds,
+      padding: const EdgeInsets.fromLTRB(48, 56, 48, 56),
+    )..setAnimation(duration: const Duration(milliseconds: 450));
+    unawaited(_map!.updateCamera(update));
   }
 
   // ───────────────────────── 검색 ─────────────────────────
@@ -409,9 +446,13 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
     _filters.searchQuery = value;
     _searchFocus.unfocus();
     _clearSelection();
-    _fitResultsPending = value.trim().isNotEmpty;
+    final query = value.trim();
+    _pendingFitQuery = query.isEmpty ? null : query;
     _switchSheetTab(HomeSheetTab.restaurants, expand: false);
-    if (_extent.value < _midSize - 0.01) _animateSheetTo(_midSize);
+    // 지도에서 결과를 볼 수 있게 시트를 기본 높이로(결과가 1곳이면 카드와 함께 접힌다).
+    if (query.isNotEmpty) _animateSheetTo(_midSize);
+    // 같은 검색어를 다시 확정해 결과가 그대로면 새 알림이 오지 않으니 바로 맞춘다.
+    _maybeFitResults();
   }
 
   void _openCoupons() {
@@ -568,6 +609,7 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                 searchFocusNode: _searchFocus,
                 onSearchSubmitted: _onSearchSubmitted,
                 onOpenCoupons: _openCoupons,
+                onEnterPartner: widget.onEnterPartner,
               ),
             ),
             _buildFloatingAboveSheet(),

@@ -81,6 +81,10 @@ class RestaurantFilterController extends ChangeNotifier {
   /// 사용자가 대학가 드롭다운에서 직접 고른 값. 지도가 그 상권으로 이동한다.
   final ValueNotifier<String?> campusPicked = ValueNotifier(null);
 
+  /// [stores] 가 어떤 검색어로 받은 결과인지. 목록이 서버 응답을 다 반영하고 지도용 결과를
+  /// 내보낸 뒤에 채운다 — 지도는 이 값이 방금 검색한 말과 같아질 때 카메라를 맞춘다.
+  final ValueNotifier<String?> publishedQuery = ValueNotifier(null);
+
   String get searchQuery => _searchQuery;
   String get category => _category;
   bool get couponOnly => _couponOnly;
@@ -191,6 +195,31 @@ class RestaurantFilterController extends ChangeNotifier {
     stores.dispose();
     detailRequest.dispose();
     campusPicked.dispose();
+    publishedQuery.dispose();
     super.dispose();
   }
+}
+
+/// 쿠폰·스탬프·찜 칩 판단. 지도 위에 한 묶음으로 놓인 '내 혜택' 칩이라
+/// **고른 것 중 하나라도 맞으면 보인다(OR)**. 아무것도 안 고르면 모두 보인다.
+/// (예전에는 AND 라 쿠폰을 켠 채 스탬프·찜을 눌러도 결과가 그대로이거나 0건이 됐다.)
+///
+/// [requireFavorite]: 마이페이지 '찜한 식당'처럼 찜이 고정 조건이면 찜 AND (쿠폰 OR 스탬프).
+bool matchesBenefitChips({
+  required bool hasCoupon,
+  required bool earningStamp,
+  required bool isFavorite,
+  required bool couponOnly,
+  required bool stampOnly,
+  required bool favoriteOnly,
+  bool requireFavorite = false,
+}) {
+  final benefitPicked = couponOnly || stampOnly;
+  final benefitMatch = (couponOnly && hasCoupon) || (stampOnly && earningStamp);
+  if (requireFavorite) {
+    if (!isFavorite) return false;
+    return !benefitPicked || benefitMatch;
+  }
+  if (!benefitPicked && !favoriteOnly) return true;
+  return benefitMatch || (favoriteOnly && isFavorite);
 }

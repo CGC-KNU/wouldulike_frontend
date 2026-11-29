@@ -19,6 +19,8 @@ import 'services/coupon_service.dart';
 import 'services/kakao_share_service.dart';
 import 'services/user_service.dart';
 import 'widgets/referral_code_sheet.dart';
+import 'partner/partner_access_controller.dart';
+import 'partner/partner_login_screen.dart';
 import 'package:new1/config/screen_ids.dart';
 
 const TextStyle _kSectionTitleStyle = TextStyle(
@@ -42,7 +44,11 @@ const TextStyle _kPlaceholderItemStyle = TextStyle(
 const double _kItemIndent = 16;
 
 class MyScreen extends StatefulWidget {
-  const MyScreen({super.key});
+  const MyScreen({super.key, this.onTryPartnerMode});
+
+  /// '파트너 모드' 진입 시도. 권한을 확인하고 점주면 바로 들어간 뒤 결과를 돌려준다.
+  /// null 이면 메뉴를 숨긴다(메인 탭 밖에서 MY 를 띄울 때).
+  final Future<PartnerAccess> Function()? onTryPartnerMode;
 
   @override
   State<MyScreen> createState() => _MyScreenState();
@@ -55,6 +61,7 @@ class _MyScreenState extends State<MyScreen> {
   bool _isShareInProgress = false;
   bool _isKakaoLogoutInProgress = false;
   bool _isAccountDeleteInProgress = false;
+  bool _isPartnerCheckInProgress = false;
   String? inviteCode;
   String? _inviteError;
   String? _kakaoId;
@@ -582,6 +589,119 @@ class _MyScreenState extends State<MyScreen> {
     );
   }
 
+  /// 점주가 아니어도 누를 수 있다. 이미 점주면 바로 들어가고, 아니면 매장 PIN 로그인을 연다.
+  Future<void> _tryPartnerMode() async {
+    final tryEnter = widget.onTryPartnerMode;
+    if (tryEnter == null || _isPartnerCheckInProgress) return;
+    var result = await _checkPartner(tryEnter);
+    if (!mounted || result == null) return;
+    if (result == PartnerAccess.nonOwner) {
+      final loggedIn = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          settings: const RouteSettings(name: ScreenIds.partnerLogin),
+          builder: (_) => PartnerLoginScreen(
+            onInquiry: () => _openKakaoTalkInquiry(),
+          ),
+        ),
+      );
+      if (loggedIn != true || !mounted) return;
+      // PIN 이 맞아 이 계정이 매장 점주로 붙었다. 권한을 다시 보고 들어간다.
+      result = await _checkPartner(tryEnter);
+      if (!mounted || result == null) return;
+    }
+    switch (result) {
+      case PartnerAccess.owner:
+        return; // 메인 화면이 사장님 화면을 연다.
+      case PartnerAccess.signedOut:
+        _promptLoginRequired();
+      default:
+        await _showPartnerUnavailableDialog();
+    }
+  }
+
+  Future<PartnerAccess?> _checkPartner(
+      Future<PartnerAccess> Function() tryEnter) async {
+    setState(() => _isPartnerCheckInProgress = true);
+    try {
+      return await tryEnter();
+    } catch (_) {
+      return PartnerAccess.unavailable;
+    } finally {
+      if (mounted) setState(() => _isPartnerCheckInProgress = false);
+    }
+  }
+
+  Future<void> _showPartnerUnavailableDialog() async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+            decoration: ShapeDecoration(
+              color: const Color(0xFFF2F2F2),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(15),
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '지금은 열 수 없어요',
+                  style: TextStyle(
+                    color: Color(0xFF39393E),
+                    fontSize: 19,
+                    fontFamily: 'Pretendard',
+                    fontWeight: FontWeight.w800,
+                    height: 1.21,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  '파트너 모드를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.',
+                  style: TextStyle(
+                    color: Color(0xFF39393E),
+                    fontSize: 15,
+                    fontFamily: 'Pretendard',
+                    fontWeight: FontWeight.w500,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      foregroundColor: const Color(0xFF39393E),
+                      side: const BorderSide(color: Color(0xFFBABAC0)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      textStyle: const TextStyle(
+                        fontFamily: 'Pretendard',
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                    child: const Text('확인'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _openFavoriteRestaurants() {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -1000,6 +1120,22 @@ class _MyScreenState extends State<MyScreen> {
           const SizedBox(height: 8),
           _buildReferralAcceptTile(),
           _buildInviteCodeInline(),
+          if (widget.onTryPartnerMode != null) ...[
+            const SizedBox(height: 24),
+            _buildSectionHeader('사장님'),
+            _buildMenuRow(
+              leading: const Text('파트너 모드로 전환', style: _kItemTitleStyle),
+              trailing: _isPartnerCheckInProgress
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : _buildChevron(),
+              onTap: _isPartnerCheckInProgress ? null : _tryPartnerMode,
+              indent: _kItemIndent,
+            ),
+          ],
           const SizedBox(height: 24),
           _buildSectionHeader('고객 지원'),
           _buildMenuRow(

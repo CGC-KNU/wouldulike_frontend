@@ -164,6 +164,37 @@ void main() {
     expect(find.text('0회'), findsNothing);
   });
 
+  testWidgets('보여 줄 지표가 없으면 홍보 게시물 카드 하나만 크게 보인다', (tester) async {
+    Map<String, dynamic> sparse({Map<String, dynamic>? promotion}) => {
+          'store': {'stamp_enabled': false},
+          'metrics': {
+            'as_of': '2026-11-29T10:00:00+09:00',
+            'coupon_issued': {'month': 0, 'total': 1},
+            'coupon_used': {'month': 0, 'total': 0},
+            'store_views': {'month': 0, 'total': null},
+            'promotion': promotion ??
+                {
+                  'month': {...bucket, 'views': 1872, 'reach': 687, 'posts': 1},
+                  'total': {...bucket, 'views': 1872, 'reach': 687, 'posts': 1},
+                },
+          },
+        };
+    await tester.pumpWidget(app(sparse()));
+    expect(find.text('홍보 게시물 도달·조회'), findsOneWidget);
+    expect(find.text('미사용'), findsNothing);
+    expect(find.text('손님 반응'), findsNothing);
+    expect(find.text('매장 상세 열람'), findsNothing);
+    expect(find.text('스탬프 적립'), findsNothing);
+    // 크게: 둘째 줄(도달)도 큰 글자
+    final reach = tester.widget<Text>(find.byWidgetPredicate((w) =>
+        w is Text &&
+        (w.textSpan?.toPlainText().startsWith('도달 687') ?? false)));
+    expect(reach.style?.fontSize, 26);
+    // 홍보 수치가 없으면 안내 카드로 돌아간다
+    await tester.pumpWidget(app(sparse(promotion: {'status': 'unavailable'})));
+    expect(find.text('손님 반응'), findsOneWidget);
+  });
+
   testWidgets('이번 달 게시물이 없으면 홍보는 누적만, 새 게시물이 올라온 달은 그 달과 누적을 보인다',
       (tester) async {
     Map<String, dynamic> withPromo(int monthPosts, {String? status}) => {
