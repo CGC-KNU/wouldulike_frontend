@@ -109,6 +109,7 @@ class _OnboardingRewardFlowState extends State<OnboardingRewardFlow>
   }
 
   Future<void> _bootstrap() async {
+    var fromProfile = false;
     if (!widget.preLogin) {
       // 프로필에 이미 campus가 있으면 바로 그 대학가로 넘어간다(식당 탭과 동일한
       // 기본값 결정 방식) — 이미 아는 사용자에게 또 고르라고 하지 않는다.
@@ -118,8 +119,21 @@ class _OnboardingRewardFlowState extends State<OnboardingRewardFlow>
       if (!mounted) return;
       final campus = profile?['campus']?.toString();
       if (isKnownCampus(campus)) {
+        fromProfile = true;
         setState(() {
           _selectedCampus = campus!;
+          _campusChosen = true;
+        });
+      }
+    }
+    if (!fromProfile) {
+      // 앞서 이 화면에서 고른 대학가 — 앱이 백그라운드에서 정리됐다가 다시 열려도
+      // 또 묻지 않는다. 프로필에 대학가가 있으면 그쪽이 먼저다.
+      final saved = await OnboardingPrefs.pickedCampus();
+      if (!mounted) return;
+      if (saved == kCampusFilterAll || isKnownCampus(saved)) {
+        setState(() {
+          _selectedCampus = saved!;
           _campusChosen = true;
         });
       }
@@ -505,6 +519,7 @@ class _OnboardingRewardFlowState extends State<OnboardingRewardFlow>
           _campusChosen = true;
           _selectedIndex = null; // 목록이 바뀌면 인덱스가 어긋난다
         });
+        OnboardingPrefs.savePickedCampus(value);
         _requestRestaurantsIfNeeded();
       },
       itemBuilder: (context) => [

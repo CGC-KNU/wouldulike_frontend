@@ -21,6 +21,7 @@ class OnboardingPrefs {
   static const String _pickedRestaurantNameKey =
       'onboarding_picked_restaurant_name';
   static const String _firstpickSessionIdKey = 'onboarding_firstpick_session_id';
+  static const String _pickedCampusKey = 'onboarding_picked_campus';
 
   /// 로그인 전 인삿말 컷을 이미 봤는지
   static Future<bool> isIntroSeen() async {
@@ -143,6 +144,7 @@ class OnboardingPrefs {
     await prefs.remove(_pickedRestaurantIdKey);
     await prefs.remove(_pickedRestaurantNameKey);
     await prefs.remove(_firstpickSessionIdKey);
+    await prefs.remove(_pickedCampusKey);
   }
 
   static Future<void> _pushFlags(Map<String, bool> flags) async {
@@ -187,5 +189,20 @@ class OnboardingPrefs {
   static Future<String?> pickedRestaurantName() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString(_pickedRestaurantNameKey);
+  }
+
+  /// 식당 고르기에서 고른 대학가('전체' 포함).
+  ///
+  /// 로그인 전에는 프로필이 없어 화면 상태에만 있었다. 그래서 앱이 백그라운드에서
+  /// 정리됐다가 다시 열리면 대학가를 또 물었다(1210 실험실에서 재현). 고른 식당과
+  /// 같은 세션 값이라 [clearPickedRestaurant] 가 같이 지운다.
+  static Future<void> savePickedCampus(String campus) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_pickedCampusKey, campus);
+  }
+
+  static Future<String?> pickedCampus() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_pickedCampusKey);
   }
 }
