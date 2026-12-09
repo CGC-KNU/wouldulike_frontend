@@ -139,6 +139,7 @@ flutter:
     - assets/images/mileage/
     - assets/icons/
     - assets/icons/category/
+    - assets/benefit_hub/
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
 
