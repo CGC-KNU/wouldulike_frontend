@@ -31,6 +31,16 @@ class AnalyticsEvents {
   static const AnalyticsEvent partnerReportOpenFailed = AnalyticsEvent._('partner_report_open_failed');
 
   // ========== 이벤트명 ==========
+  // ----- 혜택 탭(왼쪽 탭, 준비 단계 · BENEFIT_TAB 빌드에서만) -----
+  /// 혜택 탭 카드 · 줄을 누름. benefit_id · benefit_origin(council/brand/public) · list_name(섹션) · position.
+  static const AnalyticsEvent benefitCardClick = AnalyticsEvent._('benefit_card_click');
+  /// 받기 ↗ — 외부 사이트로 보냄. 방학 베타에서 클릭이 많은 수집처만 남기는 근거(목업 ② 4번).
+  static const AnalyticsEvent benefitOutlink = AnalyticsEvent._('benefit_outlink');
+  /// 단과대 고르기 시트를 닫음. result: saved / later, college.
+  static const AnalyticsEvent benefitCollegeSelect = AnalyticsEvent._('benefit_college_select');
+  static const AnalyticsEvent benefitCalendarOpen = AnalyticsEvent._('benefit_calendar_open');
+  /// 로그인 전 둘러보기에서 로그인하러 감. entry_point: signup_card / magazine / tab_home / tab_my.
+  static const AnalyticsEvent benefitGuestLogin = AnalyticsEvent._('benefit_guest_login');
   static const AnalyticsEvent couponRedeemed = AnalyticsEvent._('coupon_redeemed');
   /// 쿠폰 발급 (전환율 계산용: restaurant_id, coupon_issue_source)
   ///
@@ -222,6 +232,12 @@ class AnalyticsEvents {
   static const String paramExitType = 'exit_type';
   static const String paramCta = 'cta';
   static const String paramSource = 'source';
+  /// 혜택 탭 항목 id (세틀라이트 허브 항목)
+  static const String paramBenefitId = 'benefit_id';
+  /// council · brand · public
+  static const String paramBenefitOrigin = 'benefit_origin';
+  /// 단과대 이름(혜택 탭 학생회 제휴)
+  static const String paramCollege = 'college';
   static const String paramPrevRestaurantId = 'prev_restaurant_id';
   static const String paramPrevSource = 'prev_source';
   /// 쿠폰 사용 시 발급 경로 (기획전 쿠폰 처리량 분석용, campaign_code 우선)

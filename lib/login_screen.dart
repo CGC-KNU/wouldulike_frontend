@@ -13,6 +13,8 @@ import 'onboarding/onboarding_style.dart';
 import 'services/auth_service.dart';
 import 'services/api_client.dart';
 import 'services/coupon_service.dart';
+import 'benefit_hub/benefit_hub_source.dart';
+import 'benefit_hub/guest_main_screen.dart';
 import 'utils/analytics_logger.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -77,6 +79,28 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
     _isDialogOpen = false;
+  }
+
+  /// 「지금은 괜찮아요」. 예전엔 '/main'(스플래시)로 갔다가 토큰이 없어 다시 로그인 화면이 떠
+  /// 막다른 길이었다. 혜택 탭 빌드에서는 로그인 전 둘러보기(혜택 탭만)로 들어간다.
+  void _skipLogin() {
+    if (!BenefitTab.enabled) {
+      Navigator.pushReplacementNamed(context, '/main');
+      return;
+    }
+    final args = ModalRoute.of(context)?.settings.arguments;
+    final redirect = args is Map ? args['redirect'] : null;
+    if (redirect is String &&
+        redirect.startsWith(GuestMainScreen.entryPrefix) &&
+        Navigator.of(context).canPop()) {
+      // 둘러보기에서 로그인하러 왔다가 돌아가는 길.
+      Navigator.of(context).pop();
+      return;
+    }
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const GuestMainScreen()),
+      (route) => false,
+    );
   }
 
   /// 로그인 게이트 이벤트. 첫 쿠폰 구간에서 넘어온 경우 조인 키를 함께 실어
@@ -521,10 +545,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               // 텍스트 line-height 때문에 글자가 박스 밖으로 밀려
                               // 탭 영역과 어긋나던 문제 수정. 터치 영역 44pt 이상 확보.
                               behavior: HitTestBehavior.opaque,
-                              onTap: () {
-                                Navigator.pushReplacementNamed(
-                                    context, '/main');
-                              },
+                              onTap: _skipLogin,
                               child: Container(
                                 width: 168,
                                 height: 48,

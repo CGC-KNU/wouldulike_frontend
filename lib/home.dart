@@ -39,6 +39,11 @@ import 'services/deep_link_service.dart';
 import 'partner/widgets/partner_mode_toggle.dart';
 import 'services/survey_service.dart';
 import 'survey/survey_screen.dart';
+import 'benefit_hub/benefit_hub_sections.dart';
+import 'benefit_hub/benefit_hub_source.dart';
+import 'benefit_hub/benefit_sheets.dart';
+import 'benefit_hub/benefit_widgets.dart';
+import 'benefit_hub/hub_benefit.dart';
 
 bool _isValidHttpImageUrl(String? value) {
   if (value == null) return false;
@@ -147,6 +152,17 @@ class _HomeContentState extends State<HomeContent> {
   int _featuredBannerIndex = 0;
   final PageController _featuredBannerController = PageController();
 
+  // ===== 혜택 탭(준비 단계 · BENEFIT_TAB 빌드에서만) =====
+  // 이벤트 탭 배너는 그대로 맨 위에 두고, 그 아래에 혜택 모음(목업 혜택탭_목업_1209)을 붙인다.
+  static const bool _benefitTab = BenefitTab.enabled;
+  BenefitHubFeed _benefitFeed = BenefitHubFeed.empty;
+  String? _benefitCampus;
+  String? _benefitCollege;
+
+  /// 학생회 제휴 ↔ 우리 매장 맞추기용 전체 파트너 목록. [_affiliateRestaurants] 는
+  /// 로그인 사용자면 「적립 중」 매장만 올 수 있어 따로 받는다.
+  List<AffiliateRestaurantSummary> _benefitPartners = const [];
+
   /// 배너류(프로모션/기획전/팝업)가 각자 대학가 필터링에 쓸 사용자 campus.
   /// 여러 곳에서 동시에 필요해 한 번만 조회해 공유한다.
   Future<String?>? _userCampusFuture;
@@ -166,6 +182,101 @@ class _HomeContentState extends State<HomeContent> {
     _loadActiveSurvey();
     SurveyService.changes.addListener(_onSurveyChanged);
     _startBannerAutoScroll();
+    if (_benefitTab) {
+      // 「현재 진행 중인 우주라이크 혜택」(목업 ⑧)은 예전 이벤트 탭 섹션을 되살려 쓴다.
+      _loadAffiliateRestaurants();
+      _loadBenefitHub(askCollege: true);
+    }
+  }
+
+  Future<void> _loadBenefitHub({bool askCollege = false}) async {
+    final campus = await _resolveUserCampus();
+    final results = await Future.wait<Object?>([
+      BenefitHubSource.instance.load(campus: campus),
+      campus == null ? Future<String?>.value() : BenefitProfile.college(campus),
+      AffiliateService.fetchRestaurants().catchError(
+          (Object e) => const <AffiliateRestaurantSummary>[]),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _benefitCampus = campus;
+      _benefitFeed = results[0] as BenefitHubFeed;
+      _benefitCollege = results[1] as String?;
+      final partners = results[2] as List<AffiliateRestaurantSummary>;
+      if (partners.isNotEmpty) _benefitPartners = partners;
+    });
+    if (!askCollege || campus == null || _benefitCollege != null) return;
+    if ((_benefitFeed.colleges[campus] ?? const []).isEmpty) return;
+    if (await BenefitProfile.wasAsked()) return;
+    // 처음 한 번만 묻는다(목업 ④). 팝업 · 쿠폰 창이 떠 있으면 이번엔 넘기고 다음에 묻는다.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      _pickBenefitCollege();
+    });
+  }
+
+  Future<void> _pickBenefitCollege() async {
+    final campus = _benefitCampus;
+    if (campus == null) {
+      _showHomeSnack('MY 에서 학교를 먼저 골라 주세요');
+      return;
+    }
+    final colleges = _benefitFeed.colleges[campus] ?? const <String>[];
+    final now = DateTime.now();
+    final picked = await CollegePickerSheet.show(
+      context,
+      CollegePickerSheet(
+        campus: campus,
+        colleges: colleges,
+        counts: {
+          for (final c in colleges) c: _benefitFeed.councilCount(campus, c, now),
+        },
+        current: _benefitCollege,
+      ),
+    );
+    await BenefitProfile.markAsked();
+    if (picked == null || !mounted) return;
+    await BenefitProfile.setCollege(campus, picked);
+    if (mounted) setState(() => _benefitCollege = picked);
+  }
+
+  Future<void> _openCouncilMatch(
+      HubBenefit benefit, AffiliateRestaurantSummary restaurant) async {
+    await _ensureAffiliateUserData();
+    if (!mounted) return;
+    final stamp = _resolvedStampStatusForAffiliate(restaurant);
+    await CouncilStoreSheet.show(
+      context,
+      CouncilStoreSheet(
+        benefit: benefit,
+        restaurant: restaurant,
+        coupons: _couponsForAffiliate(restaurant.id)
+            .where((c) => c.status == CouponStatus.issued)
+            .toList(),
+        stamp: stamp.target > 0 ? stamp : null,
+        requiresLogin: _affiliateRequiresLogin,
+        onOpenStore: () => _openAffiliateRestaurantDetail(restaurant),
+      ),
+    );
+  }
+
+  Widget _buildBenefitSections() {
+    return BenefitHubSections(
+      feed: _benefitFeed,
+      campus: _benefitCampus,
+      college: _benefitCollege,
+      onPickCollege: _pickBenefitCollege,
+      wouldulikeSection: _buildAffiliateRestaurantsSection(),
+      partners: PartnerBenefitInfo(
+        restaurants:
+            _benefitPartners.isNotEmpty ? _benefitPartners : _affiliateRestaurants,
+        isInProgress: _isAffiliateInProgress,
+        stampLabel: _buildHomeStampLabel,
+        couponLabel: _buildHomeCouponLabel,
+        onOpen: _openAffiliateRestaurantDetail,
+        onOpenCouncilMatch: _openCouncilMatch,
+      ),
+    );
   }
 
   /// 지금 열린 설문. 홈 세로배너(기획전 캐러셀)의 설문 배너는 참여 전일 때만 보인다.
@@ -1109,6 +1220,8 @@ class _HomeContentState extends State<HomeContent> {
     await Future.wait(<Future<void>>[
       _loadTrends(),
       _loadFeaturedCampaign(),
+      if (_benefitTab) _loadAffiliateRestaurants(),
+      if (_benefitTab) _loadBenefitHub(),
     ]);
     if (!_suppressWelcomeCoupon) {
       await _checkWelcomeCouponStatus();
@@ -1786,6 +1899,20 @@ class _HomeContentState extends State<HomeContent> {
           alignment: Alignment.centerLeft,
           child: WouldULikeWordmark(),
         ),
+        actions: [
+          // 혜택 탭: 학교 · 단과대 칩(목업 ① 1번). 누르면 단과대 고르기.
+          if (_benefitTab)
+            Padding(
+              padding: EdgeInsets.only(right: padding),
+              child: Center(
+                child: CampusCollegeChip(
+                  campus: _benefitCampus,
+                  college: _benefitCollege,
+                  onTap: _pickBenefitCollege,
+                ),
+              ),
+            ),
+        ],
       ),
       body: RefreshIndicator(
         // 홈 화면 진입 시 로딩 스타일과 통일된 새로고침 인디케이터
@@ -1805,11 +1932,33 @@ class _HomeContentState extends State<HomeContent> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // 혜택 탭: 학사력 띠(목업 ① 2번)는 배너보다 위. 시기가 아니면 숨는다.
+                if (_benefitTab)
+                  if (_benefitFeed.termFor(_benefitCampus, DateTime.now())
+                      case final term?)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: TermBandView(
+                        band: term,
+                        now: DateTime.now(),
+                        // 학사력이 있으면 눌러서 남은 학사 일정을 본다.
+                        onTap: switch (_benefitFeed.academicFor(
+                            _benefitCampus, DateTime.now())) {
+                          final cal? => () => AcademicCalendarSheet.show(
+                              context,
+                              AcademicCalendarSheet(
+                                  calendar: cal, now: DateTime.now())),
+                          null => null,
+                        },
+                      ),
+                    ),
                 // 블록 순서는 원격 설정 home_block_order 로 바꾼다 (기본: 프로모 → 미션 →
                 // 기획전 → 식당 → 가로배너). 각 블록의 노출 조건은 그대로다.
                 for (final block in RemoteText.resolveBlockOrder(
                     RemoteText.string('home_block_order')))
                   _buildHomeBlock(block, screenWidth - padding * 2),
+                // 혜택 탭: 배너 아래에 혜택 모음.
+                if (_benefitTab) _buildBenefitSections(),
               ],
             ),
           ),
