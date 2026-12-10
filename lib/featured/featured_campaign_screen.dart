@@ -10,6 +10,8 @@ import 'package:new1/services/favorites_service.dart';
 import 'package:new1/services/promotion_service.dart';
 import 'package:new1/services/deep_link_service.dart';
 import 'package:new1/services/user_service.dart';
+import 'package:new1/errors/error_views.dart';
+import 'package:new1/config/screen_ids.dart';
 
 /// 기획전 특집 화면 (스펙 7.4, 프로토타입 화면 13)
 class FeaturedCampaignScreen extends StatefulWidget {
@@ -36,7 +38,7 @@ class _FeaturedCampaignScreenState extends State<FeaturedCampaignScreen> {
   List<_FeaturedStore> _stores = const [];
   List<FeaturedCampaignItem> _standaloneBanners = const [];
   bool _isLoading = true;
-  String? _error;
+  Object? _error;
   List<UserCoupon> _coupons = const [];
   Map<int, StampStatus> _stampStatuses = const {};
   bool _requiresLogin = false;
@@ -89,7 +91,7 @@ class _FeaturedCampaignScreenState extends State<FeaturedCampaignScreen> {
       debugPrint('Failed to load featured stores: $e');
       if (!mounted) return;
       setState(() {
-        _error = '기획전 매장 정보를 불러오지 못했어요.';
+        _error = e;
         _isLoading = false;
       });
     }
@@ -310,27 +312,12 @@ class _FeaturedCampaignScreenState extends State<FeaturedCampaignScreen> {
         child: CircularProgressIndicator(color: Color(0xFF6366F1)),
       );
     }
-    if (_error != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              _error!,
-              style: const TextStyle(
-                fontFamily: 'Pretendard',
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: Color(0xFF6B7280),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextButton(
-              onPressed: _load,
-              child: const Text('다시 시도'),
-            ),
-          ],
-        ),
+    final error = _error;
+    if (error != null) {
+      return ErrorScreen(
+        screen: ScreenIds.featuredDetail,
+        error: error,
+        onRetry: _load,
       );
     }
     return RefreshIndicator(

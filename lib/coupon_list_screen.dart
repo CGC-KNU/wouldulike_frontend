@@ -15,6 +15,8 @@ import 'services/survey_service.dart';
 import 'survey/survey_screen.dart';
 import 'services/app_config_service.dart';
 import 'services/master_content.dart';
+import 'errors/error_views.dart';
+import 'config/screen_ids.dart';
 import 'services/coupon_service.dart'
     show
         CouponService,
@@ -133,7 +135,7 @@ class CouponListScreen extends StatefulWidget {
 
 class _CouponListScreenState extends State<CouponListScreen> {
   bool _isLoading = true;
-  String? _errorMessage;
+  Object? _error;
   List<UserCoupon> _coupons = const [];
   String? _processingCouponCode;
   bool _requiresLogin = false;
@@ -323,7 +325,7 @@ class _CouponListScreenState extends State<CouponListScreen> {
   Future<void> _loadCoupons() async {
     setState(() {
       _isLoading = true;
-      _errorMessage = null;
+      _error = null;
       _requiresLogin = false;
     });
 
@@ -360,37 +362,11 @@ class _CouponListScreenState extends State<CouponListScreen> {
         _selectedCategory = 'ALL';
         _processingCouponCode = null;
       });
-    } on TimeoutException {
+    } catch (e) {
+      // 시간 초과 · 인터넷 · 서버 — 갈래는 ErrorScreen 이 나누고 GA4 app_error 로 남긴다(1210)
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'TIMEOUT';
-        _isLoading = false;
-        _coupons = const [];
-        _categories = const ['ALL'];
-        _selectedCategory = 'ALL';
-      });
-    } on ApiHttpException catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _errorMessage = 'HTTP_ERROR';
-        _isLoading = false;
-        _coupons = const [];
-        _categories = const ['ALL'];
-        _selectedCategory = 'ALL';
-      });
-    } on ApiNetworkException catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _errorMessage = 'NETWORK_ERROR';
-        _isLoading = false;
-        _coupons = const [];
-        _categories = const ['ALL'];
-        _selectedCategory = 'ALL';
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _errorMessage = 'UNKNOWN_ERROR';
+        _error = e;
         _isLoading = false;
         _coupons = const [];
         _categories = const ['ALL'];
@@ -855,7 +831,7 @@ class _CouponListScreenState extends State<CouponListScreen> {
                         final categories = _deriveCategories(issuedCoupons);
                         setState(() {
                           _requiresLogin = false;
-                          _errorMessage = null;
+                          _error = null;
                           _isLoading = false;
                           _coupons = sorted;
                           _categories = categories;
@@ -877,35 +853,20 @@ class _CouponListScreenState extends State<CouponListScreen> {
       );
     }
 
-    if (_errorMessage != null) {
+    final error = _error;
+    if (error != null) {
+      // 당겨서 새로고침이 되도록 스크롤 목록 안에 둔다
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.only(bottom: 140),
         children: [
           SizedBox(
-            height: MediaQuery.of(context).size.height * 0.4,
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.refresh,
-                    size: 40,
-                    color: Color(0xFF9CA3AF),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    '쿠폰을 불러오지 못했어요.\n다시 시도해 주세요.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 15),
-                  ),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: _loadCoupons,
-                    child: const Text('새로고침'),
-                  ),
-                ],
-              ),
+            height: MediaQuery.of(context).size.height * 0.5,
+            child: ErrorScreen(
+              screen: ScreenIds.walletCoupon,
+              error: error,
+              reassure: '받은 쿠폰은 그대로 있어요.',
+              onRetry: _loadCoupons,
             ),
           ),
         ],

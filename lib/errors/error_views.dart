@@ -200,17 +200,19 @@ class _ErrorScreenState extends State<ErrorScreen> {
   }
 }
 
-/// 한 줄 에러. [action] 은 오른쪽의 바로 할 수 있는 다음 행동(「링크 복사」 · 「다시 시도」), 없으면 비운다.
+/// 한 줄 에러. [subject] 는 무엇이 안 됐는지(「초대장을 공유하지 못했어요」, [AppError.snackFor]),
+/// [text] 는 문장을 통째로 정할 때. [action] 은 오른쪽의 바로 할 수 있는 다음 행동(「링크 복사」 · 「다시 시도」).
 void showErrorSnack(
   BuildContext context,
   Object error, {
   required String screen,
+  String? subject,
   String? text,
   SnackBarAction? action,
 }) {
   final e = AppError.from(error);
   reportAppError(screen, e, shape: 'snack');
   ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-    SnackBar(content: Text(text ?? e.snackText), action: action),
+    SnackBar(content: Text(text ?? e.snackFor(subject)), action: action),
   );
 }

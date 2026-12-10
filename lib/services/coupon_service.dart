@@ -14,6 +14,10 @@ import 'package:new1/utils/analytics_logger.dart';
 
 import 'api_client.dart';
 import 'app_config_service.dart';
+import '../errors/app_error.dart';
+
+/// 이유 없이 실패한 응답의 한 줄 문구 — HTTP 코드를 화면에 쓰지 않는다(1210 에러 화면 통일).
+String _failText(int statusCode) => AppError.from(ApiHttpException(statusCode, '')).snackText;
 
 const String _kSeenCouponCodesKey = 'coupon_analytics_seen_codes';
 
@@ -1523,7 +1527,7 @@ class CouponService {
                     : response.statusCode == 400 &&
                             error?.code == 'invalid_stamp_count'
                         ? '스탬프 적립 개수는 1개 이상 ${AppConfigService.stampMaxPerScan}개 이하만 가능해요.'
-                        : '요청이 실패했어요 (HTTP ${response.statusCode})');
+                        : _failText(response.statusCode));
         return StampAddResult.failure(
           msg,
           errorCode: error?.code,
@@ -1539,9 +1543,9 @@ class CouponService {
     } on ApiAuthException catch (e) {
       return StampAddResult.failure(e.message);
     } on ApiNetworkException catch (e) {
-      return StampAddResult.failure('네트워크 오류: ${e.cause}');
+      return StampAddResult.failure(AppError.from(e).snackText);
     } catch (e) {
-      return StampAddResult.failure(e.toString());
+      return StampAddResult.failure(AppError.from(e).snackText);
     }
   }
 
@@ -1604,7 +1608,7 @@ class CouponService {
             _extractDetailFromBody(response.body) ??
             (response.statusCode == 400 || response.statusCode == 401
                 ? 'PIN이 올바르지 않아요. 다시 확인해 주세요.'
-                : '요청이 실패했어요 (HTTP ${response.statusCode})');
+                : _failText(response.statusCode));
         return CouponRedeemAttemptResult.failure(
           msg,
           failReason: _redeemFailReasonForCode(error?.code) ??
@@ -1639,12 +1643,12 @@ class CouponService {
       return CouponRedeemAttemptResult.failure(e.message, failReason: 'auth');
     } on ApiNetworkException catch (e) {
       return CouponRedeemAttemptResult.failure(
-        '네트워크 오류: ${e.cause}',
+        AppError.from(e).snackText,
         failReason: 'network',
       );
     } catch (e) {
       return CouponRedeemAttemptResult.failure(
-        e.toString(),
+        AppError.from(e).snackText,
         failReason: 'unknown',
       );
     }
@@ -1967,9 +1971,10 @@ class CouponService {
           code: 'uncertain');
     } on ApiAuthException catch (e) {
       return LimitedCouponClaimResult.failure(e.message, code: 'auth');
-    } on ApiNetworkException catch (e) {
+    } on ApiNetworkException {
+      // 받기 요청이 나갔는지 모른다 — 쿠폰함을 보라고 안내한다
       return LimitedCouponClaimResult.failure(
-        '네트워크 오류: ${e.cause}',
+        '인터넷 연결이 끊겨 결과를 확인하지 못했어요. 쿠폰함을 확인해 주세요.',
         code: 'uncertain',
       );
     } catch (e) {

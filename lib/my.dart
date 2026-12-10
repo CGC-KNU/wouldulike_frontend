@@ -21,6 +21,8 @@ import 'partner/partner_access_controller.dart';
 import 'partner/partner_login_screen.dart';
 import 'package:new1/config/screen_ids.dart';
 import 'errors/support.dart';
+import 'errors/app_error.dart';
+import 'errors/error_views.dart';
 
 const TextStyle _kSectionTitleStyle = TextStyle(
   fontSize: 16,
@@ -62,7 +64,7 @@ class _MyScreenState extends State<MyScreen> {
   bool _isAccountDeleteInProgress = false;
   bool _isPartnerCheckInProgress = false;
   String? inviteCode;
-  String? _inviteError;
+  Object? _inviteError;
   String? _kakaoId;
   String? _appleId;
   String _appVersion = '';
@@ -464,52 +466,11 @@ class _MyScreenState extends State<MyScreen> {
         _isInviteLoading = false;
       });
       return code;
-    } on ApiAuthException catch (e) {
-      if (!mounted) {
-        _isInviteLoading = false;
-        _inviteError = e.message;
-        return null;
-      }
-      setState(() {
-        _isInviteLoading = false;
-        _inviteError = e.message;
-      });
-      return null;
-    } on ApiHttpException catch (e) {
-      final message = _extractDetailMessage(e.body) ?? '초대 코드를 불러오지 못했어요.';
-      if (!mounted) {
-        _isInviteLoading = false;
-        _inviteError = message;
-        return null;
-      }
-      setState(() {
-        _isInviteLoading = false;
-        _inviteError = message;
-      });
-      return null;
-    } on ApiNetworkException catch (e) {
-      final message = '네트워크 오류: $e';
-      if (!mounted) {
-        _isInviteLoading = false;
-        _inviteError = message;
-        return null;
-      }
-      setState(() {
-        _isInviteLoading = false;
-        _inviteError = message;
-      });
-      return null;
     } catch (e) {
-      final message = e.toString();
-      if (!mounted) {
-        _isInviteLoading = false;
-        _inviteError = message;
-        return null;
-      }
-      setState(() {
-        _isInviteLoading = false;
-        _inviteError = message;
-      });
+      // 원인은 칸 에러(ErrorBox)가 한국어 문구로 바꾸고 GA4 app_error 로 남긴다(1210)
+      _isInviteLoading = false;
+      _inviteError = e;
+      if (mounted) setState(() {});
       return null;
     }
   }
@@ -563,9 +524,7 @@ class _MyScreenState extends State<MyScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('초대장을 공유하지 못했어요. $e')),
-      );
+      showErrorSnack(context, e, screen: ScreenIds.my, subject: '초대장을 공유하지 못했어요');
     } finally {
       if (mounted) {
         setState(() {
@@ -729,9 +688,9 @@ class _MyScreenState extends State<MyScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('알림 설정을 열 수 없어요. $e')),
-      );
+      // 기기 설정 화면이 안 열림 — 다시 해도 같으니 할 일을 알려 준다
+      showErrorSnack(context, const AppError(AppErrorKind.external),
+          screen: ScreenIds.my, text: '알림 설정을 열지 못했어요. 기기 설정에서 알림을 켜 주세요');
     }
   }
 
@@ -886,42 +845,24 @@ class _MyScreenState extends State<MyScreen> {
       );
     }
 
-    if (_inviteError != null) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            _inviteError!,
-            style: const TextStyle(
-              color: Color(0xFFB91C1C),
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(height: 8),
-          TextButton(
-            onPressed: _loadInviteCode,
-            child: const Text('다시 불러오기'),
-          ),
-        ],
+    final inviteError = _inviteError;
+    if (inviteError != null) {
+      return ErrorBox(
+        screen: ScreenIds.my,
+        subject: '초대 코드를 불러오지 못했어요',
+        error: inviteError,
+        onRetry: _loadInviteCode,
       );
     }
 
     final code = inviteCode;
     if (code == null || code.isEmpty) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            '초대 코드를 불러오지 못했어요.',
-            style: _kPlaceholderItemStyle,
-          ),
-          const SizedBox(height: 8),
-          TextButton(
-            onPressed: _loadInviteCode,
-            child: const Text('다시 시도'),
-          ),
-        ],
+      // 응답은 왔는데 코드가 비어 있음 — 서버 쪽 문제로 본다
+      return ErrorBox(
+        screen: ScreenIds.my,
+        subject: '초대 코드를 불러오지 못했어요',
+        error: const AppError(AppErrorKind.server),
+        onRetry: _loadInviteCode,
       );
     }
 

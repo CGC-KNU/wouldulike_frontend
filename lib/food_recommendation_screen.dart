@@ -8,6 +8,7 @@ import 'package:new1/utils/location_helper.dart';
 import 'package:new1/services/api_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smooth_page_indicator/smooth_page_indicator.dart';
+import 'errors/error_views.dart';
 
 bool _isValidNetworkImageUrl(String? value) {
   if (value == null) return false;
@@ -124,9 +125,7 @@ class _FoodRecommendationScreenState extends State<FoodRecommendationScreen> {
       setState(() {
         isLoading = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('음식점 정보를 가져오는 데 실패했습니다: ${e.toString()}')),
-      );
+      showErrorSnack(context, e, screen: 'food.recommend', subject: '음식점 정보를 불러오지 못했어요');
     }
   }
 
@@ -204,13 +203,7 @@ class _FoodRecommendationScreenState extends State<FoodRecommendationScreen> {
       setState(() {
         isLoading = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Failed to load food recommendations: ${e.toString()}',
-          ),
-        ),
-      );
+      showErrorSnack(context, e, screen: 'food.recommend', subject: '추천 음식을 불러오지 못했어요');
     }
   }
 

@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:new1/utils/location_helper.dart';
 import 'package:new1/utils/distance_calculator.dart';
 import 'package:new1/services/api_client.dart';
+import 'errors/error_views.dart';
 
 bool _isValidNetworkImageUrl(String? value) {
   if (value == null) return false;
@@ -344,9 +345,7 @@ class _MatchingScreenState extends State<MatchingScreen> with SingleTickerProvid
     } catch (e) {
       print('9. 에러 발생: ${e.toString()}');
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('음식점 정보를 불러오는 중 오류가 발생했습니다: ${e.toString()}')),
-      );
+      showErrorSnack(context, e, screen: 'match', subject: '음식점 정보를 불러오지 못했어요');
     }
   }
 
