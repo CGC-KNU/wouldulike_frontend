@@ -8,6 +8,7 @@ import 'utils/distance_calculator.dart';
 import 'services/api_client.dart';
 import 'config/screen_ids.dart';
 import 'utils/analytics_logger.dart';
+import 'errors/error_views.dart';
 
 class NearbyRestaurantsScreen extends StatefulWidget {
   const NearbyRestaurantsScreen({super.key});
@@ -18,7 +19,7 @@ class NearbyRestaurantsScreen extends StatefulWidget {
 
 class _NearbyRestaurantsScreenState extends State<NearbyRestaurantsScreen> {
   bool _isLoading = true;
-  String? _errorMessage;
+  Object? _error;
   bool _requiresLogin = false;
   List<Map<String, dynamic>> _restaurants = [];
 
@@ -33,7 +34,7 @@ class _NearbyRestaurantsScreenState extends State<NearbyRestaurantsScreen> {
     try {
       setState(() {
         _isLoading = true;
-        _errorMessage = null;
+        _error = null;
         _requiresLogin = false;
       });
 
@@ -79,17 +80,17 @@ class _NearbyRestaurantsScreenState extends State<NearbyRestaurantsScreen> {
         setState(() {
           _restaurants = [];
           _requiresLogin = true;
-          _errorMessage = null;
+          _error = null;
         });
         return;
       } else {
-        throw Exception('음식점 정보를 불러오지 못했어요.');
+        throw ApiHttpException(response.statusCode, response.body);
       }
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _restaurants = [];
-        _errorMessage = '음식점 정보를 불러오지 못했어요: $e';
+        _error = e;
       });
     } finally {
       if (mounted) {
@@ -158,22 +159,12 @@ class _NearbyRestaurantsScreenState extends State<NearbyRestaurantsScreen> {
       );
     }
 
-    if (_errorMessage != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              _errorMessage!,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: fetchNearbyRestaurants,
-              child: const Text('다시 시도'),
-            ),
-          ],
-        ),
+    final error = _error;
+    if (error != null) {
+      return ErrorScreen(
+        screen: ScreenIds.storeNearby,
+        error: error,
+        onRetry: fetchNearbyRestaurants,
       );
     }
 

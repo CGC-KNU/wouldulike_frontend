@@ -39,6 +39,8 @@ import 'widgets/coupon_issued_dialog.dart';
 import 'services/deep_link_service.dart';
 import 'services/master_content.dart';
 import 'widgets/restaurant_coupon_benefits_content.dart';
+import 'errors/app_error.dart';
+import 'errors/error_views.dart';
 
 bool _isValidNetworkImageUrl(String? value) {
   if (value == null) return false;
@@ -194,7 +196,7 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
   bool _isAppending = false;
   bool _hasMoreGeneralRestaurants = false;
   int? _nextGeneralOffset;
-  String? _error;
+  Object? _error;
   bool _requiresLogin = false;
   // 필터·정렬 상태는 [RestaurantFilterController]에 둔다 — 지도 홈에서는 지도 위 칩과
   // 마커가 같은 값을 본다. 아래 getter/setter 는 기존 코드가 그대로 읽고 쓰게 하는 통로다.
@@ -502,15 +504,10 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
       } on ApiHttpException catch (_) {
         // Silently ignore stamp sync failures caused by per-restaurant API errors.
       }
-    } on ApiNetworkException catch (e) {
-      if (!mounted) return;
-      setState(() => _error = '네트워크 연결 오류: $e');
-    } on ApiHttpException catch (e) {
-      if (!mounted) return;
-      setState(() => _error = 'HTTP ${e.statusCode}: ${e.body}');
     } catch (e) {
+      // 화면에는 원인(HTTP 코드 · 응답 본문)을 쓰지 않는다 — ErrorScreen/ErrorBox 가 문구로 바꾸고 GA4 로 남긴다
       if (!mounted) return;
-      setState(() => _error = e.toString());
+      setState(() => _error = e);
     } finally {
       if (mounted) {
         setState(() {
@@ -1120,12 +1117,11 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
               .where((category) => category.trim().isNotEmpty),
         });
       });
-    } on ApiNetworkException catch (e) {
-      _showSnack('일반 식당을 더 불러오지 못했어요. (${e.cause})');
-    } on ApiHttpException catch (e) {
-      _showSnack('일반 식당을 더 불러오지 못했어요. (HTTP ${e.statusCode})');
-    } catch (_) {
-      _showSnack('일반 식당을 더 불러오지 못했어요.');
+    } catch (e) {
+      if (mounted) {
+        showErrorSnack(context, e,
+            screen: ScreenIds.storeList, subject: '일반 식당을 더 불러오지 못했어요');
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -1446,31 +1442,15 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
             toolbarHeight: 0,
           );
 
-    if (_error != null) {
+    final error = _error;
+    if (error != null) {
       return Scaffold(
         backgroundColor: Colors.white,
         appBar: appBar,
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _error!,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: theme.colorScheme.error,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  onPressed: _load,
-                  child: const Text('다시 시도'),
-                ),
-              ],
-            ),
-          ),
+        body: ErrorScreen(
+          screen: ScreenIds.storeList,
+          error: error,
+          onRetry: _load,
         ),
       );
     }
@@ -1500,28 +1480,18 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
   /// 지도 홈 시트 안. 시트가 스크롤 컨트롤러를 넘겨주므로 목록을 끌면 시트가 같이 움직인다.
   /// 당겨서 새로고침은 시트를 내리는 동작과 겹쳐 빼고, 대학가를 다시 고르거나 검색하면 새로 받는다.
   Widget _buildEmbedded(ThemeData theme) {
-    final slivers = _error != null
+    final error = _error;
+    final slivers = error != null
         ? <Widget>[
             SliverToBoxAdapter(child: _buildListHeaderRow()),
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
-                child: Column(
-                  children: [
-                    Text(
-                      '식당 목록을 불러오지 못했어요.',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: const Color(0xFF4B5563),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    OutlinedButton(
-                      onPressed: _load,
-                      child: const Text('다시 시도'),
-                    ),
-                  ],
+                padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+                child: ErrorBox(
+                  screen: ScreenIds.storeList,
+                  subject: '식당 목록을 불러오지 못했어요',
+                  error: error,
+                  onRetry: _load,
                 ),
               ),
             ),
@@ -2917,7 +2887,7 @@ class _AffiliateRestaurantDetailSheetState
   /// 스탬프 없는 매장의 마일리지 방문 적립 카드 (1018 목업). 스탬프 판이 0칸일 때만 불러온다.
   StoreVisitStatus? _visitStatus;
   bool _isVisitLoading = false;
-  String? _visitError;
+  Object? _visitError;
   bool _isVisitProcessing = false;
   String? _processingCouponCode;
   final PageController _imagePageController = PageController();
@@ -3224,26 +3194,11 @@ class _AffiliateRestaurantDetailSheetState
         _stampStatus = status;
       });
       widget.onStampStatusUpdated(status);
-    } on ApiAuthException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _stampError = e.message;
-      });
-    } on ApiHttpException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _stampError =
-            _extractDetailMessage(e.body) ?? 'HTTP ${e.statusCode}: ${e.body}';
-      });
-    } on ApiNetworkException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _stampError = '네트워크 오류: ${e.cause}';
-      });
     } catch (e) {
+      final text = _stampErrorText(e);
       if (!mounted) return;
       setState(() {
-        _stampError = e.toString();
+        _stampError = text;
       });
     } finally {
       if (mounted) {
@@ -3339,18 +3294,9 @@ class _AffiliateRestaurantDetailSheetState
         },
       );
       await _applyStampAddSuccess(result, request.count);
-    } on ApiAuthException catch (e) {
-      if (mounted) setState(() => _stampError = e.message);
-    } on ApiHttpException catch (e) {
-      final msg = _extractDetailMessage(e.body) ??
-          (e.statusCode == 400 || e.statusCode == 401
-              ? 'PIN이 올바르지 않아요. 다시 확인해 주세요.'
-              : '요청이 실패했어요 (HTTP ${e.statusCode})');
-      if (mounted) setState(() => _stampError = msg);
-    } on ApiNetworkException catch (e) {
-      if (mounted) setState(() => _stampError = '네트워크 오류: ${e.cause}');
     } catch (e) {
-      if (mounted) setState(() => _stampError = e.toString());
+      final text = _stampErrorText(e, badRequest: 'PIN이 올바르지 않아요. 다시 확인해 주세요.');
+      if (mounted) setState(() => _stampError = text);
     } finally {
       if (mounted) {
         setState(() => _isStampProcessing = false);
@@ -3604,6 +3550,21 @@ class _AffiliateRestaurantDetailSheetState
 
   Future<StampAddRequest?> _promptForStampAdd() {
     return showStampAddDialog(context, restaurantName: widget.restaurant.name);
+  }
+
+  /// 스탬프 칸 한 줄 문구(1210). 서버가 준 한국어 이유는 그대로, 나머지는 갈래 문구로 쓰고
+  /// HTTP 코드 · 응답 본문 · 예외 내용은 화면에 내지 않는다. 원인은 GA4 app_error 로.
+  /// [badRequest] 는 서버가 이유 없이 400 · 401 을 줬을 때 쓸 문장(예: PIN 틀림).
+  String _stampErrorText(Object error, {String? badRequest}) {
+    final e = AppError.from(error);
+    reportAppError(ScreenIds.storeDetail, e, shape: 'box');
+    if (badRequest != null &&
+        e.kind != AppErrorKind.serverMessage &&
+        error is ApiHttpException &&
+        (error.statusCode == 400 || error.statusCode == 401)) {
+      return badRequest;
+    }
+    return e.snackText;
   }
 
   void _showSnack(String message) {
@@ -4392,7 +4353,8 @@ class _AffiliateRestaurantDetailSheetState
     setState(() {
       _isVisitLoading = false;
       _visitStatus = status;
-      if (status == null) _visitError = '방문 적립 정보를 불러오지 못했어요.';
+      // fetchStatus 는 실패 원인을 넘기지 않고 null 만 준다 — 서버 문제로 본다
+      if (status == null) _visitError = const AppError(AppErrorKind.server);
     });
   }
 
@@ -4446,18 +4408,21 @@ class _AffiliateRestaurantDetailSheetState
 
   /// 스탬프 카드와 같은 카드. 스탬프 판 대신 이번에 받을 마일리지와 내 잔액을 보여 준다.
   Widget _buildMileageVisitSection() {
-    if (_isVisitLoading || _visitError != null) {
-      return Card(
+    final visitError = _visitError;
+    if (_isVisitLoading) {
+      return const Card(
           child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: _isVisitLoading
-            ? const Center(child: CircularProgressIndicator())
-            : Column(mainAxisSize: MainAxisSize.min, children: [
-                Text(_visitError!),
-                TextButton(
-                    onPressed: _loadVisitStatus, child: const Text('다시 시도')),
-              ]),
+        padding: EdgeInsets.all(18),
+        child: Center(child: CircularProgressIndicator()),
       ));
+    }
+    if (visitError != null) {
+      return ErrorBox(
+        screen: ScreenIds.storeDetail,
+        subject: '방문 적립 정보를 불러오지 못했어요',
+        error: visitError,
+        onRetry: _loadVisitStatus,
+      );
     }
     final status = _visitStatus;
     if (status == null || !status.available) return const SizedBox.shrink();
@@ -5028,41 +4993,6 @@ class _AffiliateRestaurantDetailSheetState
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
       _showSnack('열 수 없어요.');
     }
-  }
-
-  String? _extractDetailMessage(String body) {
-    if (body.isEmpty) return null;
-    try {
-      final decoded = jsonDecode(body);
-      if (decoded is Map<String, dynamic>) {
-        const keys = ['detail', 'message', 'error'];
-        for (final key in keys) {
-          final value = decoded[key];
-          if (value is String && value.isNotEmpty) {
-            return value;
-          }
-          if (value is List && value.isNotEmpty) {
-            final first = value.first;
-            if (first is String && first.isNotEmpty) {
-              return first;
-            }
-          }
-        }
-        for (final entry in decoded.entries) {
-          final value = entry.value;
-          if (value is String && value.isNotEmpty) {
-            return value;
-          }
-          if (value is List && value.isNotEmpty) {
-            final first = value.first;
-            if (first is String && first.isNotEmpty) {
-              return first;
-            }
-          }
-        }
-      }
-    } catch (_) {}
-    return null;
   }
 }
 

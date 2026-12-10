@@ -221,10 +221,10 @@ class ReferralCodeSheetState extends State<ReferralCodeSheet> {
       setState(() {
         _inputError = _inputErrorMessage(e.statusCode, e.body);
       });
-    } on ApiNetworkException catch (e) {
+    } on ApiNetworkException {
       if (!mounted) return;
       setState(() {
-        _inputError = '네트워크 오류: $e';
+        _inputError = '인터넷 연결을 확인하고 다시 시도해 주세요.';
       });
     } catch (_) {
       if (!mounted) return;

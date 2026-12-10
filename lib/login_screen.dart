@@ -14,6 +14,8 @@ import 'services/auth_service.dart';
 import 'services/api_client.dart';
 import 'services/coupon_service.dart';
 import 'utils/analytics_logger.dart';
+import 'errors/app_error.dart';
+import 'errors/error_views.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -204,14 +206,11 @@ class _LoginScreenState extends State<LoginScreen> {
       _logLoginCompleted(authParams, 'error');
       if (!mounted) return;
       setState(() => _isLoggingIn = false);
-      final msg = e is ReloginRequiredException
-          ? '세션이 만료되어 다시 로그인이 필요해요.'
-          : e.toString().contains('Auth server')
-              ? '서버 로그인 오류가 발생했어요. 잠시 후 다시 시도해 주세요.'
-              : '카카오 로그인 실패: $e';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(msg)),
-      );
+      // 화면에는 예외 내용을 쓰지 않는다 — 원인은 GA4 app_error 로(1210)
+      showErrorSnack(context, e,
+          screen: 'auth.login',
+          subject: '카카오 로그인을 하지 못했어요',
+          text: e is ReloginRequiredException ? '세션이 만료되어 다시 로그인이 필요해요.' : null);
       debugPrint('[Kakao] login error: $e');
     }
   }
@@ -290,9 +289,8 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       setState(() => _isLoggingIn = false);
       if (e.code == AuthorizationErrorCode.canceled) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Apple 로그인 실패: ${e.message}')),
-      );
+      showErrorSnack(context, const AppError(AppErrorKind.server),
+          screen: 'auth.login', subject: 'Apple 로그인을 하지 못했어요');
     } on ReloginRequiredException {
       if (!mounted) return;
       setState(() => _isLoggingIn = false);
@@ -302,9 +300,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoggingIn = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Apple 로그인 실패: $e')),
-      );
+      showErrorSnack(context, e, screen: 'auth.login', subject: 'Apple 로그인을 하지 못했어요');
       debugPrint('[Apple] login error: $e');
     }
   }

@@ -7,6 +7,7 @@ import 'package:new1/services/kakao_share_service.dart';
 import 'package:new1/utils/analytics_logger.dart';
 import 'package:new1/widgets/referral_code_sheet.dart';
 import 'package:new1/config/screen_ids.dart';
+import '../errors/app_error.dart';
 
 /// 환영 미션이 끝나면 홈 배너 자리를 친구 초대가 이어받는다.
 /// 미션은 환영 미션 하나뿐이므로, 그 뒤로는 이 배너만 남는다.
@@ -159,7 +160,9 @@ class _InviteFriendScreenState extends State<InviteFriendScreen> {
         _isLoading = false;
         if (code == null || code.isEmpty) _error = '초대 코드를 불러오지 못했어요.';
       });
-    } catch (_) {
+    } catch (e) {
+      // 어두운 카드라 공통 칸(ErrorBox) 대신 기존 한 줄을 쓰고, 원인은 GA4 app_error 로만 남긴다(1210)
+      reportAppError(ScreenIds.invite, AppError.from(e), shape: 'box');
       if (!mounted) return;
       setState(() {
         _isLoading = false;

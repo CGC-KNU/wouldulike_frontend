@@ -10,6 +10,8 @@ import 'package:new1/services/coupon_service.dart';
 import 'package:new1/services/demo_wallet.dart';
 import 'package:new1/services/master_content.dart';
 import 'package:new1/utils/analytics_logger.dart';
+import 'package:new1/errors/error_views.dart';
+import 'package:new1/config/screen_ids.dart';
 
 /// 지갑 스탬프 탭: 매장별 스탬프 현황 카드 목록.
 /// /api/coupons/stamps/my/all/ 결과를 제휴 식당 목록과 restaurant_id로 매칭한다.
@@ -39,7 +41,7 @@ class _StampTabState extends State<StampTab> {
   String _selectedCategory = 'ALL';
   bool _isLoading = true;
   bool _requiresLogin = false;
-  bool _hasError = false;
+  Object? _error;
   List<_StampEntry> _entries = const [];
   int? _defaultTarget;
   bool _stampFlowOpen = false;
@@ -54,7 +56,7 @@ class _StampTabState extends State<StampTab> {
     setState(() {
       _isLoading = true;
       _requiresLogin = false;
-      _hasError = false;
+      _error = null;
     });
 
     try {
@@ -93,10 +95,10 @@ class _StampTabState extends State<StampTab> {
         _isLoading = false;
         _entries = const [];
       });
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       setState(() {
-        _hasError = true;
+        _error = e;
         _isLoading = false;
         _entries = const [];
       });
@@ -134,12 +136,22 @@ class _StampTabState extends State<StampTab> {
       );
     }
 
-    if (_hasError) {
-      return _buildMessage(
-        icon: Icons.refresh,
-        message: '스탬프 현황을 불러오지 못했어요.\n다시 시도해 주세요.',
-        buttonLabel: '새로고침',
-        onPressed: _load,
+    final error = _error;
+    if (error != null) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: 140),
+        children: [
+          SizedBox(
+            height: MediaQuery.of(context).size.height * 0.5,
+            child: ErrorScreen(
+              screen: ScreenIds.walletStamp,
+              error: error,
+              reassure: '모은 스탬프는 그대로 있어요.',
+              onRetry: _load,
+            ),
+          ),
+        ],
       );
     }
 

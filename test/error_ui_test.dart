@@ -181,4 +181,22 @@ void main() {
       expect(find.text('보던 화면'), findsOneWidget);
     });
   });
+
+  group('한 줄 문구(snackFor)', () {
+    test('서버 문제는 무엇이 안 됐는지 + 할 일', () {
+      expect(const AppError(AppErrorKind.server).snackFor('초대장을 공유하지 못했어요'),
+          '초대장을 공유하지 못했어요. 잠시 후 다시 시도해 주세요');
+    });
+    test('인터넷 끊김 · 서버 안내는 그 갈래 문장을 쓴다', () {
+      expect(const AppError(AppErrorKind.offline).snackFor('x'), '인터넷 연결을 확인해 주세요');
+      expect(
+          const AppError(AppErrorKind.serverMessage, serverMessage: '이미 받은 쿠폰이에요')
+              .snackFor('x'),
+          '이미 받은 쿠폰이에요');
+    });
+    test('주제가 없으면 기본 문장', () {
+      expect(const AppError(AppErrorKind.server).snackFor(null),
+          const AppError(AppErrorKind.server).snackText);
+    });
+  });
 }

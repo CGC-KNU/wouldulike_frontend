@@ -73,6 +73,17 @@ class AppError {
         AppErrorKind.external => '링크를 열지 못했어요',
       };
 
+  /// 버튼을 눌렀다가 실패한 한 줄. [subject] 는 「초대장을 공유하지 못했어요」처럼 무엇이 안 됐는지.
+  /// 인터넷 끊김 · 서버 안내 · 로그인 풀림은 [subject] 보다 그 갈래 문장이 더 쓸모 있어 그대로 쓴다.
+  String snackFor(String? subject) {
+    if (subject == null) return snackText;
+    return switch (kind) {
+      AppErrorKind.offline || AppErrorKind.serverMessage || AppErrorKind.auth => snackText,
+      AppErrorKind.external => subject,
+      AppErrorKind.server => '$subject. 잠시 후 다시 시도해 주세요',
+    };
+  }
+
   /// 예외 하나를 갈래로 나눈다. 모르는 예외는 서버 문제로 본다(화면에 예외 내용을 내지 않는다).
   static AppError from(Object error) {
     if (error is AppError) return error;

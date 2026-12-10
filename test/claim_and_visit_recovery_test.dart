@@ -255,17 +255,17 @@ void main() {
       onRewardCouponsIssued: (_) {},
     ))));
     await tester.pumpAndSettle();
-    expect(find.text('방문 적립 정보를 불러오지 못했어요.'), findsOneWidget);
+    expect(find.text('방문 적립 정보를 불러오지 못했어요'), findsOneWidget);
     FakeBackend.routes['/api/mileage/visit/'] = (_) => {
           'available': true,
           'points': 100,
           'balance': 500,
           'credited_today': false,
         };
-    await tester.ensureVisible(find.text('다시 시도').last);
-    await tester.tap(find.text('다시 시도').last);
+    await tester.ensureVisible(find.text('↻ 다시 시도').last);
+    await tester.tap(find.text('↻ 다시 시도').last);
     await tester.pumpAndSettle();
-    expect(find.text('방문 적립 정보를 불러오지 못했어요.'), findsNothing);
+    expect(find.text('방문 적립 정보를 불러오지 못했어요'), findsNothing);
     expect(find.text('적립하기'), findsOneWidget);
     expect(
         FakeBackend.log.where((s) => s.startsWith('GET /api/mileage/visit/')),
@@ -292,7 +292,7 @@ void main() {
       onRewardCouponsIssued: (_) {},
     ))));
     await tester.pumpAndSettle();
-    expect(find.text('방문 적립 정보를 불러오지 못했어요.'), findsNothing);
+    expect(find.text('방문 적립 정보를 불러오지 못했어요'), findsNothing);
     expect(find.text('적립하기'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });

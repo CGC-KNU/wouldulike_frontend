@@ -8,6 +8,7 @@ import 'package:new1/services/api_client.dart';
 import 'package:new1/services/deep_link_service.dart';
 import 'package:new1/services/survey_service.dart';
 import 'package:new1/utils/analytics_logger.dart';
+import 'package:new1/errors/app_error.dart';
 import 'package:new1/widgets/coupon_issued_dialog.dart';
 import 'package:new1/widgets/coupon_ticket_card.dart';
 
@@ -141,10 +142,13 @@ class _SurveyScreenState extends State<SurveyScreen> {
         }
       });
     } on ApiHttpException catch (e) {
+      // 설문은 화면 모양이 따로라 문구는 그대로 두고, 원인만 GA4 app_error 로 남긴다(1210)
+      if (e.statusCode != 404) reportAppError('survey', AppError.from(e), shape: 'screen');
       if (!mounted) return;
       setState(
           () => _phase = e.statusCode == 404 ? _Phase.closed : _Phase.error);
-    } catch (_) {
+    } catch (e) {
+      reportAppError('survey', AppError.from(e), shape: 'screen');
       if (mounted) setState(() => _phase = _Phase.error);
     }
   }
