@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../errors/read_retry.dart';
+import '../errors/session_expiry.dart';
 import '../utils/jwt_helper.dart';
 import 'app_session.dart';
 
@@ -178,7 +180,8 @@ class ApiClient {
       final requestHeaders =
           await _headers(authenticated: authenticated, extra: headers);
       try {
-        return await _http.get(uri, headers: requestHeaders);
+        // 읽기만 — 서버가 깨는 동안(502~504 · 시간 초과) 30초까지 다시 해 본다(1210)
+        return await ReadRetry.run(() => _http.get(uri, headers: requestHeaders));
       } catch (e) {
         throw ApiNetworkException(e);
       }
@@ -205,7 +208,8 @@ class ApiClient {
       final requestHeaders =
           await _headers(authenticated: authenticated, extra: headers);
       try {
-        return await _http.get(uri, headers: requestHeaders);
+        // 읽기만 — 서버가 깨는 동안(502~504 · 시간 초과) 30초까지 다시 해 본다(1210)
+        return await ReadRetry.run(() => _http.get(uri, headers: requestHeaders));
       } catch (e) {
         throw ApiNetworkException(e);
       }
@@ -398,7 +402,7 @@ class ApiClient {
         }
         // ApiAuthException이 발생한 경우 (토큰이 없는 경우)
         if (retryCount >= maxRetries) {
-          await _invalidateSession(expectedRevision: sessionRevision);
+          await _expireSession(sessionRevision);
           rethrow;
         }
         // 토큰 갱신 시도
@@ -408,12 +412,12 @@ class ApiClient {
           final refreshToken = prefs.getString('jwt_refresh_token');
           // refresh token이 만료된 경우에만 로그아웃
           if (refreshToken == null || refreshToken.isEmpty) {
-            await _invalidateSession(expectedRevision: sessionRevision);
+            await _expireSession(sessionRevision);
             rethrow;
           }
           final isRefreshExpired = await JwtHelper.isRefreshTokenExpired();
           if (isRefreshExpired) {
-            await _invalidateSession(expectedRevision: sessionRevision);
+            await _expireSession(sessionRevision);
             rethrow;
           }
         }
@@ -428,12 +432,12 @@ class ApiClient {
           final refreshToken = prefs.getString('jwt_refresh_token');
           // refresh token이 만료되었는지 확인 (서버 제공 만료 시간 우선 사용)
           if (refreshToken == null || refreshToken.isEmpty) {
-            await _invalidateSession(expectedRevision: sessionRevision);
+            await _expireSession(sessionRevision);
             throw const ApiAuthException('세션이 만료되었어요. 다시 로그인해 주세요.');
           }
           final isRefreshExpired = await JwtHelper.isRefreshTokenExpired();
           if (isRefreshExpired) {
-            await _invalidateSession(expectedRevision: sessionRevision);
+            await _expireSession(sessionRevision);
             throw const ApiAuthException('세션이 만료되었어요. 다시 로그인해 주세요.');
           }
           // refresh token이 유효한데도 401이면 서버 문제일 수 있음
@@ -447,12 +451,12 @@ class ApiClient {
           final refreshToken = prefs.getString('jwt_refresh_token');
           // refresh token이 만료되었는지 확인 (서버 제공 만료 시간 우선 사용)
           if (refreshToken == null || refreshToken.isEmpty) {
-            await _invalidateSession(expectedRevision: sessionRevision);
+            await _expireSession(sessionRevision);
             throw const ApiAuthException('세션이 만료되었어요. 다시 로그인해 주세요.');
           }
           final isRefreshExpired = await JwtHelper.isRefreshTokenExpired();
           if (isRefreshExpired) {
-            await _invalidateSession(expectedRevision: sessionRevision);
+            await _expireSession(sessionRevision);
             throw const ApiAuthException('세션이 만료되었어요. 다시 로그인해 주세요.');
           }
           // 네트워크 문제일 수 있으므로 잠시 대기 후 재시도
@@ -621,6 +625,13 @@ class ApiClient {
     } catch (_) {
       return false;
     }
+  }
+
+  /// 요청 중에 로그인이 풀렸다 — 저장된 토큰을 지우고 앱 맨 위에 알린다(창 하나, 1210).
+  static Future<void> _expireSession(int sessionRevision) async {
+    if (sessionRevision != AppSession.revision.value) return;
+    await _invalidateSession(expectedRevision: sessionRevision);
+    SessionExpiry.notify();
   }
 
   static Future<void> _invalidateSession(

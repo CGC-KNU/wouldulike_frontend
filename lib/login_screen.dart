@@ -190,6 +190,11 @@ class _LoginScreenState extends State<LoginScreen> {
         }
         await OnboardingPrefs.pullFromServer();
         Navigator.of(context).pop(coupons ?? true);
+      } else if (redirect == 'session_expired') {
+        // 로그인 풀림 창에서 온 경우(1210): 보던 화면으로 돌아간다
+        await OnboardingPrefs.pullFromServer();
+        if (!mounted) return;
+        Navigator.of(context).pop(true);
       } else {
         // 일반 진입(앱 시작 등) 또는 재로그인: 스택을 비우고 메인 화면으로 이동
         await OnboardingPrefs.pullFromServer();
@@ -273,6 +278,10 @@ class _LoginScreenState extends State<LoginScreen> {
         } catch (_) {}
         await OnboardingPrefs.pullFromServer();
         Navigator.of(context).pop(coupons ?? true);
+      } else if (redirect == 'session_expired') {
+        await OnboardingPrefs.pullFromServer();
+        if (!mounted) return;
+        Navigator.of(context).pop(true);
       } else {
         await OnboardingPrefs.pullFromServer();
         Navigator.pushNamedAndRemoveUntil(context, '/main', (route) => false);
