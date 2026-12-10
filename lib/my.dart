@@ -6,14 +6,12 @@ import 'package:flutter/services.dart';
 import 'package:kakao_flutter_sdk_user/kakao_flutter_sdk_user.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:new1/config/analytics_events.dart';
 import 'package:new1/utils/analytics_logger.dart';
 import 'package:new1/profile_setup_screen.dart';
 import 'package:new1/favorite_restaurants_screen.dart';
 
 import 'services/api_client.dart';
-import 'services/app_config_service.dart';
 import 'services/auth_service.dart';
 import 'services/coupon_service.dart';
 import 'services/kakao_share_service.dart';
@@ -22,6 +20,7 @@ import 'widgets/referral_code_sheet.dart';
 import 'partner/partner_access_controller.dart';
 import 'partner/partner_login_screen.dart';
 import 'package:new1/config/screen_ids.dart';
+import 'errors/support.dart';
 
 const TextStyle _kSectionTitleStyle = TextStyle(
   fontSize: 16,
@@ -736,52 +735,8 @@ class _MyScreenState extends State<MyScreen> {
     }
   }
 
-  Future<void> _openKakaoTalkInquiry() async {
-    try {
-      var url = AppConfigService.kakaoChannelUrl;
-      if (url.isEmpty) {
-        url = AppConfigService.csUrl;
-      }
-      if (url.isEmpty) {
-        final response = await ApiClient.get('/api/url/', authenticated: false);
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        url = data['url']?.toString() ?? '';
-      }
-
-      if (url.isEmpty) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('카카오톡 1대1 문의 URL이 설정되지 않았어요.')),
-        );
-        return;
-      }
-
-      final uri = Uri.parse(url);
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      } else {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('카카오톡 1대1 문의를 열 수 없어요.')),
-        );
-      }
-    } on ApiHttpException {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('카카오톡 1대1 문의 URL을 불러오지 못했어요.')),
-      );
-    } on ApiNetworkException catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('네트워크 오류: $e')),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('링크를 열 수 없어요: $e')),
-      );
-    }
-  }
+  /// 카카오톡 1:1 문의 — 에러 화면의 「문의하기」와 같은 함수(errors/support.dart, 1210)
+  Future<void> _openKakaoTalkInquiry() => openKakaoInquiry(context);
 
   Future<void> _openProfileSetup() async {
     final profile = await UserService.fetchCurrentUserProfile();

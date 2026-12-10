@@ -33,6 +33,10 @@ import 'services/auth_service.dart';
 import 'services/deep_link_service.dart';
 import 'services/user_service.dart';
 import 'config/screen_ids.dart';
+import 'errors/app_error.dart';
+import 'errors/error_views.dart';
+import 'errors/read_retry.dart';
+import 'errors/session_expiry_dialog.dart';
 import 'config/map_config.dart';
 import 'package:flutter_naver_map/flutter_naver_map.dart';
 
@@ -257,13 +261,18 @@ class MyApp extends StatefulWidget {
   State<MyApp> createState() => _MyAppState();
 }
 
+/// 앱 맨 위 내비게이터 — 로그인 풀림 창(errors/session_expiry_dialog.dart)이 어느 화면에서든 뜨게.
+final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
+
 class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   final FirebaseAnalytics _analytics = FirebaseAnalytics.instance;
+  final SessionExpiryHost _sessionExpiry = SessionExpiryHost(rootNavigatorKey);
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _sessionExpiry.attach();
     // 앱 시작 시 토큰 상태 확인
     _checkTokenOnAppStart();
   }
@@ -271,6 +280,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _sessionExpiry.detach();
     // 타이머 취소
     ApiClient.cancelTokenRefreshTimer();
     super.dispose();
@@ -377,6 +387,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: rootNavigatorKey,
       debugShowCheckedModeBanner: false,
       // 실험실 서버에 붙어 있으면 오른쪽 위에 LAB 띠를 달아 운영 앱과 헷갈리지 않게 한다.
       builder: ApiClient.isLab
@@ -1118,7 +1129,8 @@ class MainScreenState extends State<MainScreen> {
     }
     try {
       final checkUrl = Uri.parse('${ApiClient.baseUrl}/guests/retrieve/');
-      final checkResponse = await http.get(checkUrl);
+      // 서버가 깨는 중이면 스플래시에서 30초까지 기다린다(1210 · B3)
+      final checkResponse = await ReadRetry.run(() => http.get(checkUrl));
 
       if (checkResponse.statusCode == 200) {
         final data = _tryDecodeJsonMap(checkResponse.body);
@@ -1139,7 +1151,7 @@ class MainScreenState extends State<MainScreen> {
       }
     } catch (e) {
       print('Error checking UUID: $e');
-      _showErrorDialog();
+      _showStartError(e);
     }
   }
 
@@ -1151,7 +1163,7 @@ class MainScreenState extends State<MainScreen> {
     }
     try {
       final url = Uri.parse('${ApiClient.baseUrl}/guests/retrieve/');
-      final response = await http.get(url);
+      final response = await ReadRetry.run(() => http.get(url));
 
       if (response.statusCode == 200) {
         final data = _tryDecodeJsonMap(response.body);
@@ -1174,30 +1186,25 @@ class MainScreenState extends State<MainScreen> {
       }
     } catch (e) {
       print('Error creating UUID: $e');
-      _showErrorDialog();
+      _showStartError(e);
     }
   }
 
-  void _showErrorDialog() {
+  /// 앱 시작 실패 — 예전에는 영어 창(Error · …UUID · OK) 뒤 흰 화면에 Retry 만 있었다(1210 · B3).
+  /// 이제 한 화면에 「앱을 시작하지 못했어요」 + 다시 시도 + 문의하기. 원인은 GA4 app_error 로.
+  Object? _startError;
+
+  void _showStartError(Object error) {
     if (!mounted) return;
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Error'),
-        content: const Text('There was a problem verifying your UUID.'),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              setState(() {
-                _isLoading = false;
-              });
-            },
-            child: const Text('OK'),
-          ),
-        ],
-      ),
-    );
+    setState(() {
+      _startError = error;
+      _isLoading = false;
+    });
+  }
+
+  void _retryStart() {
+    setState(() => _startError = null);
+    _checkUUID();
   }
 
   @override
@@ -1215,10 +1222,12 @@ class MainScreenState extends State<MainScreen> {
     // 濡쒕???꾨땺 ??? ?붾㈃
     return Scaffold(
       backgroundColor: Colors.white,
-      body: Center(
-        child: ElevatedButton(
-          onPressed: _checkUUID,
-          child: const Text('Retry'),
+      body: SafeArea(
+        child: ErrorScreen(
+          screen: 'app.start',
+          error: _startError ?? const AppError(AppErrorKind.server),
+          title: '앱을 시작하지 못했어요',
+          onRetry: _retryStart,
         ),
       ),
     );

@@ -29,6 +29,9 @@ class AnalyticsEvents {
   static const AnalyticsEvent partnerPinLogin = AnalyticsEvent._('partner_pin_login');
   static const AnalyticsEvent partnerRequestFailed = AnalyticsEvent._('partner_request_failed');
   static const AnalyticsEvent partnerReportOpenFailed = AnalyticsEvent._('partner_report_open_failed');
+  /// 화면에 에러가 나갔다(1210 에러 화면 통일). screen · kind(offline/server/auth/serverMessage/external) ·
+  /// status(HTTP, 없으면 0) · shape(box/screen/snack/dialog). 화면에는 원인을 쓰지 않고 여기로만 남긴다.
+  static const AnalyticsEvent appError = AnalyticsEvent._('app_error');
 
   // ========== 이벤트명 ==========
   static const AnalyticsEvent couponRedeemed = AnalyticsEvent._('coupon_redeemed');
