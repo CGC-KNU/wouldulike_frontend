@@ -33,6 +33,10 @@ class ApiNetworkException implements Exception {
 
   final Object cause;
 
+  /// 응답을 기다리다 시간이 다 됐다. 쓰기 요청이면 서버에서 처리됐는지 모른다 —
+  /// 같은 요청을 그냥 다시 보내지 말고 상태를 다시 읽어 확인한다.
+  bool get isTimeout => cause is TimeoutException;
+
   @override
   String toString() => 'ApiNetworkException($cause)';
 }
@@ -52,6 +56,11 @@ class ApiClient {
   static const String baseUrl = isLab ? _labBaseUrl : _prodBaseUrl;
 
   static final http.Client _http = http.Client();
+
+  /// 쓰기(POST · PATCH · PUT · DELETE) 한 번을 기다리는 최대 시간. 이보다 늦으면
+  /// [ApiNetworkException] (isTimeout) 을 던진다. 없으면 서버가 멈췄을 때 로딩이 끝나지 않는다(1211).
+  /// 쓰기는 두 번 처리될 수 있어 읽기(ReadRetry)처럼 알아서 다시 보내지 않는다.
+  static const Duration writeTimeout = Duration(seconds: 20);
   static Completer<bool>? _refreshCompleter;
 
   /// Only the canonical owner BFF receives the existing app JWT. No redirects.
@@ -234,7 +243,9 @@ class ApiClient {
       final requestHeaders =
           await _headers(authenticated: authenticated, extra: headers);
       try {
-        return await _http.post(uri, headers: requestHeaders, body: payload);
+        return await _http
+            .post(uri, headers: requestHeaders, body: payload)
+            .timeout(writeTimeout);
       } catch (e) {
         throw ApiNetworkException(e);
       }
@@ -262,7 +273,9 @@ class ApiClient {
       final requestHeaders =
           await _headers(authenticated: authenticated, extra: headers);
       try {
-        return await _http.post(uri, headers: requestHeaders, body: payload);
+        return await _http
+            .post(uri, headers: requestHeaders, body: payload)
+            .timeout(writeTimeout);
       } catch (e) {
         throw ApiNetworkException(e);
       }
@@ -287,7 +300,9 @@ class ApiClient {
       final requestHeaders =
           await _headers(authenticated: authenticated, extra: headers);
       try {
-        return await _http.patch(uri, headers: requestHeaders, body: payload);
+        return await _http
+            .patch(uri, headers: requestHeaders, body: payload)
+            .timeout(writeTimeout);
       } catch (e) {
         throw ApiNetworkException(e);
       }
@@ -314,7 +329,9 @@ class ApiClient {
       final requestHeaders =
           await _headers(authenticated: authenticated, extra: headers);
       try {
-        return await _http.put(uri, headers: requestHeaders, body: payload);
+        return await _http
+            .put(uri, headers: requestHeaders, body: payload)
+            .timeout(writeTimeout);
       } catch (e) {
         throw ApiNetworkException(e);
       }
@@ -339,7 +356,9 @@ class ApiClient {
       final requestHeaders =
           await _headers(authenticated: authenticated, extra: headers);
       try {
-        return await _http.delete(uri, headers: requestHeaders);
+        return await _http
+            .delete(uri, headers: requestHeaders)
+            .timeout(writeTimeout);
       } catch (e) {
         throw ApiNetworkException(e);
       }

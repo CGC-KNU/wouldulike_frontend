@@ -3267,6 +3267,14 @@ class _AffiliateRestaurantDetailSheetState
           AnalyticsEvents.paramCount: request.count,
         },
       );
+      if (addResult.resultUnknown) {
+        // 적립됐는지 모른다 — 판을 새로 불러와 보여 주고, 다시 시도(새 요청)는 권하지 않는다.
+        setState(() => _isStampProcessing = false);
+        await _loadStampStatus(showLoading: false, preferSingleApi: true);
+        if (!mounted) return;
+        await showStampResultUnknownDialog(context, failureMessage);
+        return;
+      }
       setState(() {
         _isStampProcessing = false;
         _stampError = failureMessage;
@@ -3533,10 +3541,16 @@ class _AffiliateRestaurantDetailSheetState
             outcome.stampResult!,
             outcome.stampCount,
           );
-        } else if (outcome.stampError != null) {
-          await _showStampFailedDialog(
-            '쿠폰은 사용됐어요. 스탬프는 적립하지 못했어요.\n${outcome.stampError}',
-          );
+        } else if (outcome.stampFailureText != null) {
+          if (outcome.stampResultUnknown) {
+            // 적립됐는지 모른다 — 판을 새로 불러와 보여 준다(다시 시도 없음).
+            await _loadStampStatus(showLoading: false, preferSingleApi: true);
+            if (!mounted) return;
+            await showStampResultUnknownDialog(
+                context, outcome.stampFailureText!);
+          } else {
+            await _showStampFailedDialog(outcome.stampFailureText!);
+          }
         }
         if (!mounted) return;
         await presentLimitedBonusIfAny(context, outcome.bonusCoupon);
