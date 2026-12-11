@@ -1064,9 +1064,8 @@ class _HomeContentState extends State<HomeContent> {
               .where((element) => element.code != coupon.code)
               .toList();
         });
-        if (outcome.stampError != null) {
-          _showHomeSnack(
-              '쿠폰은 사용됐어요. 스탬프는 적립하지 못했어요. ${outcome.stampError}');
+        if (outcome.stampFailureText != null) {
+          _showHomeSnack(outcome.stampFailureText!);
         } else if (outcome.stampResult != null) {
           final added = outcome.stampResult!.added > 0
               ? outcome.stampResult!.added

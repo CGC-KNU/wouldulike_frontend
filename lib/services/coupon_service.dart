@@ -652,10 +652,16 @@ class StampAddResult {
         statusCode: statusCode,
       );
 
+  /// 응답이 늦어(시간 초과) 서버에서 적립됐는지 모를 때의 errorCode.
+  static const String resultUnknownCode = 'result_unknown';
+
   final StampActionResult? result;
   final String? errorMessage;
   final String? errorCode;
   final int? statusCode;
+
+  /// 적립됐는지 모른다 — 「다시 시도」 대신 스탬프 현황을 다시 불러와 보여 준다.
+  bool get resultUnknown => errorCode == resultUnknownCode;
   bool get isSuccess => result != null;
 }
 
@@ -1519,7 +1525,7 @@ class CouponService {
       );
       if (response.statusCode >= 400) {
         final error = _extractApiErrorFromBody(response.body);
-        final msg = error?.detail ??
+        final msg = _userFacingDetail(response) ??
             (response.statusCode == 403 || error?.code == 'invalid_pin'
                 ? 'PIN 번호가 올바르지 않아요. 다시 확인해 주세요.'
                 : response.statusCode == 429
@@ -1543,6 +1549,14 @@ class CouponService {
     } on ApiAuthException catch (e) {
       return StampAddResult.failure(e.message);
     } on ApiNetworkException catch (e) {
+      if (e.isTimeout) {
+        // 서버에서 적립됐을 수도 있다. 「다시 시도」로 새 요청을 보내면 두 번 찍힐 수 있어
+        // 화면이 현황을 다시 불러와 보여 주게 한다.
+        return StampAddResult.failure(
+          '응답이 늦어 적립됐는지 확인하지 못했어요. 스탬프 현황을 확인해 주세요.',
+          errorCode: StampAddResult.resultUnknownCode,
+        );
+      }
       return StampAddResult.failure(AppError.from(e).snackText);
     } catch (e) {
       return StampAddResult.failure(AppError.from(e).snackText);
@@ -1605,7 +1619,7 @@ class CouponService {
           lockSeconds: attempts.lockSeconds,
         );
         final msg = codeMsg ??
-            _extractDetailFromBody(response.body) ??
+            _userFacingDetail(response) ??
             (response.statusCode == 400 || response.statusCode == 401
                 ? 'PIN이 올바르지 않아요. 다시 확인해 주세요.'
                 : _failText(response.statusCode));
@@ -1642,6 +1656,7 @@ class CouponService {
     } on ApiAuthException catch (e) {
       return CouponRedeemAttemptResult.failure(e.message, failReason: 'auth');
     } on ApiNetworkException catch (e) {
+      if (e.isTimeout) return _resolveTimedOutRedeem(couponCode);
       return CouponRedeemAttemptResult.failure(
         AppError.from(e).snackText,
         failReason: 'network',
@@ -1652,6 +1667,33 @@ class CouponService {
         failReason: 'unknown',
       );
     }
+  }
+
+  /// 쿠폰 사용 요청이 시간 초과 — 서버에서 쓰였는지 모른다. 쿠폰 상태를 다시 읽어 가린다(1211).
+  /// 서버 확인(/api/coupons/check/)은 쿠폰 행을 잠그고 읽어서, 앞 요청이 아직 처리 중이면
+  /// 그게 끝난 뒤의 상태를 준다.
+  static Future<CouponRedeemAttemptResult> _resolveTimedOutRedeem(
+    String couponCode,
+  ) async {
+    try {
+      final coupon = await checkCoupon(couponCode: couponCode);
+      if (coupon.status == CouponStatus.redeemed) {
+        return CouponRedeemAttemptResult.success(
+            CouponRedeemResult(ok: true, couponCode: couponCode));
+      }
+      if (coupon.status == CouponStatus.issued) {
+        return CouponRedeemAttemptResult.failure(
+          '응답이 늦어 쿠폰을 사용하지 못했어요. 다시 시도해 주세요.',
+          failReason: 'timeout',
+        );
+      }
+    } catch (_) {
+      // 확인도 안 되면 아래 문구로
+    }
+    return CouponRedeemAttemptResult.failure(
+      '응답이 늦어 쿠폰이 사용됐는지 확인하지 못했어요. 쿠폰함에서 확인해 주세요.',
+      failReason: 'timeout_unknown',
+    );
   }
 
   /// 서버가 내려주는 `code`별 사용자 문구. 모르는 code면 null (기존 문구로 폴백).
@@ -1925,7 +1967,8 @@ class CouponService {
       if (response.statusCode >= 400) {
         final error = _extractApiErrorFromBody(response.body);
         return LimitedCouponClaimResult.failure(
-          limitedClaimErrorMessage(error?.code, error?.detail),
+          limitedClaimErrorMessage(
+              error?.code, readableServerText(error?.detail)),
           code: error?.code,
         );
       }
@@ -2042,6 +2085,13 @@ String? _normalizeString(dynamic value) {
     return trimmed;
   }
   return null;
+}
+
+/// 실패 응답에서 화면에 그대로 써도 되는 서버 문구만 꺼낸다. 5xx 는 쓰지 않고(「internal error」),
+/// 4xx 도 한글 문장일 때만(「not found」 · 영어 검증 문구는 앱 문구로). 1211.
+String? _userFacingDetail(http.Response response) {
+  if (response.statusCode >= 500) return null;
+  return readableServerText(_extractDetailFromBody(response.body));
 }
 
 String? _extractDetailFromBody(String body) {

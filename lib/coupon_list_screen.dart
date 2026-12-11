@@ -602,7 +602,7 @@ class _CouponListScreenState extends State<CouponListScreen> {
           stampCount: outcome.stampResult == null
               ? null
               : (added > 0 ? added : outcome.stampCount),
-          stampError: outcome.stampError,
+          stampFailureText: outcome.stampFailureText,
         );
         if (!mounted) return;
         await presentLimitedBonusIfAny(
@@ -623,14 +623,13 @@ class _CouponListScreenState extends State<CouponListScreen> {
   /// 사용 완료 연출 (프로토타입 화면 6).
   Future<void> _showRedeemDoneSheet({
     int? stampCount,
-    String? stampError,
+    String? stampFailureText,
   }) async {
     if (!mounted) return;
-    final subtitle = stampError != null
-        ? '쿠폰은 사용됐어요. 스탬프는 적립하지 못했어요.\n$stampError'
-        : stampCount != null
+    final subtitle = stampFailureText ??
+        (stampCount != null
             ? '스탬프 $stampCount개도 함께 적립했어요'
-            : '맛있게 드세요';
+            : '맛있게 드세요');
     await showDialog<void>(
       context: context,
       barrierDismissible: false,

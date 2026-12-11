@@ -508,7 +508,12 @@ class _StampTabState extends State<StampTab> {
           AnalyticsEvents.paramCount: request.count,
         },
       );
-      if (addResult.statusCode == 429 ||
+      if (addResult.resultUnknown) {
+        // 적립됐는지 모른다 — 목록을 새로 불러오고, 다시 시도(새 요청)는 권하지 않는다.
+        await _load();
+        if (!mounted) return;
+        await showStampResultUnknownDialog(context, failureMessage);
+      } else if (addResult.statusCode == 429 ||
           addResult.errorCode == 'stamp_daily_limit_reached') {
         await showStampDailyLimitDialog(context, failureMessage);
       } else {

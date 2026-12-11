@@ -131,6 +131,13 @@ String? readableServerMessage(String body) {
   } catch (_) {
     text = body.trim();
   }
+  return readableServerText(text);
+}
+
+/// 서버가 준 문장 하나를 화면에 써도 되는지 본다. 한글 문장이고 짧고 기술 문장이 아닐 때만 그대로,
+/// 아니면 null(그때는 앱 문구). 예: 「internal error」 · 「not found」 → null.
+String? readableServerText(String? raw) {
+  final text = raw?.trim();
   if (text == null || text.isEmpty || text.length > 80) return null;
   if (!_hangul.hasMatch(text) || _technical.hasMatch(text)) return null;
   return text;

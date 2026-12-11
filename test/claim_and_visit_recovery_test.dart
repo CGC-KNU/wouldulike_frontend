@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:new1/affiliate_benefits_screen.dart';
 import 'package:new1/coupon/limited_coupon_pick_sheet.dart';
 import 'package:new1/services/affiliate_service.dart';
+import 'package:new1/services/api_client.dart';
 import 'package:new1/services/app_session.dart';
 import 'package:new1/services/coupon_service.dart';
 import 'package:new1/services/mileage_service.dart';
@@ -139,6 +140,8 @@ void main() {
     expect(find.text('이미 참여한\n설문이에요'), findsOneWidget);
     expect(posts('/api/surveys/review/complete/'), 1);
     await tester.pumpWidget(const SizedBox());
+    // 화면은 15초에 그만 기다렸지만 ApiClient 쓰기 제한(20초) 타이머가 남아 있다 — 끝까지 흘린다.
+    await tester.pump(ApiClient.writeTimeout);
   });
 
   testWidgets('쿠폰 선택 전 이탈은 제출하지 않고 설문을 닫는다', (tester) async {
@@ -211,6 +214,7 @@ void main() {
     expect(outcome?.alreadyClaimed, isTrue);
     expect(posts(path), 1);
     await tester.pumpWidget(const SizedBox());
+    await tester.pump(ApiClient.writeTimeout); // 남은 쓰기 제한 타이머(위와 같은 이유)
   });
 
   test('기간이 다르거나 사라진 한정쿠폰은 수령 완료로 추정하지 않는다', () async {

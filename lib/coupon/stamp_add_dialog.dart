@@ -371,6 +371,32 @@ Future<bool?> showStampAddFailedDialog(
 
 /// 하루 적립 한도 안내. 실패·성공 창과 같은 흰 카드 모양이다.
 Future<void> showStampDailyLimitDialog(BuildContext context, String message) {
+  return _showStampNoticeDialog(
+    context,
+    icon: Icons.schedule_rounded,
+    title: '적립 한도 안내',
+    message: message,
+  );
+}
+
+/// 응답이 늦어 적립됐는지 모를 때(1211). 두 번 적립될 수 있어 「다시 시도」는 두지 않는다 —
+/// 뒤의 스탬프 판은 이미 새로 불러온 현황이다.
+Future<void> showStampResultUnknownDialog(BuildContext context, String message) {
+  return _showStampNoticeDialog(
+    context,
+    icon: Icons.hourglass_bottom_rounded,
+    title: '적립 결과를 확인하지 못했어요',
+    message: message,
+  );
+}
+
+/// 확인 버튼 하나짜리 안내 창(한도 · 결과 모름).
+Future<void> _showStampNoticeDialog(
+  BuildContext context, {
+  required IconData icon,
+  required String title,
+  required String message,
+}) {
   return showDialog<void>(
     context: context,
     builder: (dialogContext) => Dialog(
@@ -388,16 +414,17 @@ Future<void> showStampDailyLimitDialog(BuildContext context, String message) {
                 shape: BoxShape.circle,
                 color: PinEntryColors.lav,
               ),
-              child: const Icon(
-                Icons.schedule_rounded,
+              child: Icon(
+                icon,
                 size: 34,
                 color: PinEntryColors.primary,
               ),
             ),
             const SizedBox(height: 16),
-            const Text(
-              '적립 한도 안내',
-              style: TextStyle(
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
                 fontSize: 19,
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.4,
