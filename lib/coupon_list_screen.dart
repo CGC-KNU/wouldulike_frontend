@@ -910,7 +910,7 @@ class _CouponListScreenState extends State<CouponListScreen> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  '매장 QR을 찍으면 쿠폰이 와요\n코드가 있다면 위에 입력해 주세요',
+                  '매장 QR을 찍으면 쿠폰이 와요\n코드가 있다면 아래 버튼으로 입력해 주세요',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 13.5,

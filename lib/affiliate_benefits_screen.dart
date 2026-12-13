@@ -4333,12 +4333,15 @@ class _AffiliateRestaurantDetailSheetState
                     height: 20,
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    '${AppConfigService.stampDailyLimitLabel} 적립 · 마지막 칸이 리워드예요',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: Color(0xFF6B7280),
+                  Expanded(
+                    child: Text(
+                      _stampGuideText(total),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        height: 1.4,
+                        color: Color(0xFF6B7280),
+                      ),
                     ),
                   ),
                 ],
@@ -4751,7 +4754,18 @@ class _AffiliateRestaurantDetailSheetState
     return next?.stamps ?? next?.minVisit;
   }
 
-  /// 5칸씩 줄바꿈되는 원형 스탬프 그리드. 마지막 칸은 리워드(선물) 도장.
+  /// 도장판 아래 안내 줄. 선물 아이콘은 "다음 보상 칸"에만 붙으므로 문구도 그 칸을 가리킨다.
+  /// 예전엔 늘 "마지막 칸이 리워드"라고 했는데, 중간 칸에도 리워드가 있는 매장이 많았다.
+  String _stampGuideText(int total) {
+    final limit = '${AppConfigService.stampDailyLimitLabel} 적립';
+    final step = _nextRewardStep();
+    if (step == null || step <= 0) return limit;
+    if (step >= total) return '$limit · 마지막 칸이 리워드예요';
+    final cell = step == 1 ? '첫 칸' : '$step번째 칸';
+    return '$limit · $cell에서 리워드를 받아요';
+  }
+
+  /// 5칸씩 줄바꿈되는 원형 스탬프 그리드. 다음 리워드 칸에 선물 도장.
   Widget _buildStampGrid({required int filled, required int total}) {
     return StampAssetGrid(
       current: filled,
