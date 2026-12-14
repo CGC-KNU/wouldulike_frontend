@@ -23,10 +23,14 @@ class CouponRedeemOutcome {
     this.stampError,
     this.stampResultUnknown = false,
     this.bonusCoupon,
+    this.restaurantName,
   });
 
   final bool redeemed;
   final int restaurantId;
+
+  /// 쓴 매장 이름 (매장을 고르고 쓴 경우 고른 매장). 한 줄 만족도 제목에 쓴다.
+  final String? restaurantName;
   final bool addStampRequested;
   final int stampCount;
   final StampActionResult? stampResult;
@@ -343,6 +347,7 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
         stampError: stampError,
         stampResultUnknown: stampResultUnknown,
         bonusCoupon: redeem.result?.bonusCoupon,
+        restaurantName: _storeName,
       ),
     );
   }
@@ -360,6 +365,7 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
         stampResult: stampResult,
         stampError: stampError,
         bonusCoupon: _doneBonusCoupon,
+        restaurantName: _storeName,
       );
 
   /// "괜찮아요" / 닫기. 쿠폰은 이미 사용됐으므로 취소(null)가 아니라 사용 결과를 돌려준다.

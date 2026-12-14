@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:new1/coupon/visit_feedback_sheet.dart';
 import 'package:new1/widgets/wouldulike_wordmark.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1082,6 +1083,15 @@ class _HomeContentState extends State<HomeContent> {
             if (mounted) _loadAffiliateCoupons();
           },
         );
+        if (!mounted) return;
+        final rewarded = await maybeAskVisitFeedback(
+          context,
+          restaurantId: outcome.restaurantId,
+          restaurantName: outcome.restaurantName,
+          trigger: 'coupon',
+          couponCode: coupon.code,
+        );
+        if (rewarded && mounted) _loadAffiliateCoupons();
       }
     } finally {
       if (mounted && _processingHomeCouponCode == coupon.code) {
