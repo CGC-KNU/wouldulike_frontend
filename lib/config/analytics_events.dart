@@ -220,6 +220,7 @@ class AnalyticsEvents {
   static const String paramCouponCount = 'coupon_count';
   static const String paramAction = 'action';
   static const String paramTrigger = 'trigger';
+  static const String paramScore = 'score';
   static const String paramTags = 'tags';
   static const String paramHasComment = 'has_comment';
   static const String paramReward = 'reward';
