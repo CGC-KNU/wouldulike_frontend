@@ -16,6 +16,9 @@ import 'package:new1/services/promotion_service.dart';
 import 'package:new1/services/survey_service.dart';
 import 'package:new1/services/user_service.dart';
 import 'package:new1/survey/survey_screen.dart';
+import '../partner/communication_page.dart';
+import '../partner/partner_access_controller.dart';
+import 'api_client.dart';
 
 /// MainAppScreen 위에서 딥링크 목적 화면을 연다.
 class DeepLinkRouter {
@@ -26,6 +29,10 @@ class DeepLinkRouter {
     if (!context.mounted) return;
 
     switch (target.screen) {
+      case DeepLinkScreen.partnerNotice:
+      case DeepLinkScreen.partnerInquiry:
+        await _openPartner(context, target);
+        return;
       case DeepLinkScreen.featured:
         await _openFeatured(context, target.campaignCode);
         return;
@@ -40,8 +47,7 @@ class DeepLinkRouter {
         _push(context, const InviteFriendScreen());
         return;
       case DeepLinkScreen.shop:
-        _push(context, const MileageShopScreen(),
-            name: ScreenIds.mileageShop);
+        _push(context, const MileageShopScreen(), name: ScreenIds.mileageShop);
         return;
       case DeepLinkScreen.raffleEntries:
         _push(context, const MyRaffleEntriesScreen());
@@ -50,8 +56,7 @@ class DeepLinkRouter {
         _push(context, const RaffleWinnersScreen());
         return;
       case DeepLinkScreen.raffleTerms:
-        _push(context, const RaffleTermsScreen(),
-            name: ScreenIds.raffleTerms);
+        _push(context, const RaffleTermsScreen(), name: ScreenIds.raffleTerms);
         return;
       case DeepLinkScreen.favorites:
         _push(context, const FavoriteRestaurantsScreen(),
@@ -84,7 +89,43 @@ class DeepLinkRouter {
       code = (await SurveyService.fetchActive())?.code;
     }
     if (code == null || code.isEmpty || !context.mounted) return;
-    await SurveyScreen.open(context, code: code, entry: target.entry ?? 'deeplink');
+    await SurveyScreen.open(context,
+        code: code, entry: target.entry ?? 'deeplink');
+  }
+
+  static Future<void> _openPartner(
+      BuildContext context, DeepLinkTarget target) async {
+    if (!await ApiClient.hasAccessToken()) {
+      if (!context.mounted) return;
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+          settings:
+              const RouteSettings(arguments: {'redirect': 'session_expired'}),
+          builder: (_) => const LoginScreen()));
+      if (!context.mounted || !await ApiClient.hasAccessToken()) return;
+    }
+    final access = PartnerAccessController();
+    access.start();
+    try {
+      final allowed = await access.check();
+      if (!context.mounted) return;
+      if (!allowed ||
+          !access.stores.any((store) => store.id == target.restaurantId)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('현재 계정에 연결된 매장인지 확인해 주세요.')));
+        return;
+      }
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+          settings: const RouteSettings(name: 'partner.communication'),
+          builder: (_) => PartnerCommunicationPage(
+              access: access,
+              restaurantId: target.restaurantId!,
+              initialTab: target.screen == DeepLinkScreen.partnerNotice
+                  ? 'notices'
+                  : 'inquiries',
+              initialId: target.communicationId)));
+    } finally {
+      access.dispose();
+    }
   }
 
   static void _push(BuildContext context, Widget screen, {String? name}) {

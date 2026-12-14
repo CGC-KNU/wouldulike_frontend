@@ -59,6 +59,8 @@ enum DeepLinkScreen {
 
   /// 앱 내 설문 (wouldulike://survey/<code>)
   survey,
+  partnerNotice,
+  partnerInquiry,
 }
 
 /// 브릿지·커스텀 스킴이 가리키는 화면.
@@ -70,6 +72,7 @@ class DeepLinkTarget {
     this.campaignCode,
     this.surveyCode,
     this.entry,
+    this.communicationId,
   });
 
   final DeepLinkScreen screen;
@@ -86,6 +89,7 @@ class DeepLinkTarget {
 
   /// 설문 들어온 길(GA4 survey_view.entry) — 알림 탭이면 push.
   final String? entry;
+  final String? communicationId;
 
   /// 하단 탭 번호 ([AppTab]). 지도 홈(가운데)은 식당·내 지갑을 시트 탭으로 나눠 담는다.
   int get tabIndex {
@@ -108,6 +112,8 @@ class DeepLinkTarget {
       case DeepLinkScreen.favorites:
       case DeepLinkScreen.profile:
       case DeepLinkScreen.login:
+      case DeepLinkScreen.partnerNotice:
+      case DeepLinkScreen.partnerInquiry:
         return AppTab.my;
     }
   }
@@ -142,6 +148,8 @@ class DeepLinkTarget {
       case DeepLinkScreen.profile:
       case DeepLinkScreen.login:
       case DeepLinkScreen.survey:
+      case DeepLinkScreen.partnerNotice:
+      case DeepLinkScreen.partnerInquiry:
         return true;
       case DeepLinkScreen.home:
       case DeepLinkScreen.restaurants:
@@ -205,6 +213,25 @@ DeepLinkTarget? resolveWouldUlikeDeepLink(Uri uri) {
           ? uri.pathSegments.sublist(1).where((s) => s.isNotEmpty).toList()
           : const <String>[]);
 
+  if (dest == 'partner') {
+    final rid = int.tryParse(uri.queryParameters['restaurant_id'] ?? '');
+    if (uri.userInfo.isNotEmpty ||
+        rest.length != 2 ||
+        !{'notices', 'inquiries'}.contains(rest[0]) ||
+        rid == null ||
+        rid <= 0 ||
+        rid > 9007199254740991 ||
+        !RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+            .hasMatch(rest[1].toLowerCase())) {
+      return null;
+    }
+    return DeepLinkTarget(
+        screen: rest[0] == 'notices'
+            ? DeepLinkScreen.partnerNotice
+            : DeepLinkScreen.partnerInquiry,
+        restaurantId: rid,
+        communicationId: rest[1].toLowerCase());
+  }
   return _resolveDestination(dest, rest);
 }
 

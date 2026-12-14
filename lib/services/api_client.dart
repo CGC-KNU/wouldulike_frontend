@@ -67,7 +67,12 @@ class ApiClient {
   static Future<http.Response> ownerRequest(Uri uri,
       {String method = 'GET',
       Map<String, dynamic>? body,
+      Map<String, String> extraHeaders = const {},
       http.Client? transport}) async {
+    if (extraHeaders.keys.any((key) =>
+        !{'idempotency-key', 'x-request-id'}.contains(key.toLowerCase()))) {
+      throw ArgumentError('Unsupported owner request header');
+    }
     if (isLab) {
       throw StateError('LAB 환경에서는 파트너 서비스를 사용할 수 없습니다.');
     }
@@ -89,7 +94,8 @@ class ApiClient {
       }
       final req = http.Request(method, uri)
         ..followRedirects = false
-        ..headers.addAll(headers);
+        ..headers.addAll(headers)
+        ..headers.addAll(extraHeaders);
       if (body != null) req.body = jsonEncode(body);
       final result =
           await http.Response.fromStream(await (transport ?? _http).send(req))
