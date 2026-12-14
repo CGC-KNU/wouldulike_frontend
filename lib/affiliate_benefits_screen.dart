@@ -28,6 +28,7 @@ import 'services/favorites_service.dart';
 import 'services/user_service.dart';
 import 'widgets/network_thumb.dart';
 import 'coupon/redeem_pin_dialog.dart';
+import 'coupon/visit_feedback_sheet.dart';
 import 'coupon/qr_entry_sheet.dart';
 import 'coupon/stamp_add_dialog.dart';
 import 'services/mileage_service.dart'
@@ -3290,6 +3291,7 @@ class _AffiliateRestaurantDetailSheetState
       return;
     }
     final result = addResult.result!;
+    var stamped = false;
     try {
       AnalyticsLogger.logEvent(
         AnalyticsEvents.stampIssued,
@@ -3302,6 +3304,7 @@ class _AffiliateRestaurantDetailSheetState
         },
       );
       await _applyStampAddSuccess(result, request.count);
+      stamped = true;
     } catch (e) {
       final text = _stampErrorText(e, badRequest: 'PIN이 올바르지 않아요. 다시 확인해 주세요.');
       if (mounted) setState(() => _stampError = text);
@@ -3309,6 +3312,14 @@ class _AffiliateRestaurantDetailSheetState
       if (mounted) {
         setState(() => _isStampProcessing = false);
       }
+    }
+    if (stamped && mounted) {
+      await maybeAskVisitFeedback(
+        context,
+        restaurantId: widget.restaurant.id,
+        restaurantName: widget.restaurant.name,
+        trigger: 'stamp',
+      );
     }
   }
 
@@ -3554,6 +3565,14 @@ class _AffiliateRestaurantDetailSheetState
         }
         if (!mounted) return;
         await presentLimitedBonusIfAny(context, outcome.bonusCoupon);
+        if (!mounted) return;
+        await maybeAskVisitFeedback(
+          context,
+          restaurantId: widget.restaurant.id,
+          restaurantName: widget.restaurant.name,
+          trigger: 'coupon',
+          couponCode: coupon.code,
+        );
       }
     } finally {
       if (mounted) {

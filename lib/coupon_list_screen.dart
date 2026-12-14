@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:new1/coupon/visit_feedback_sheet.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:new1/config/analytics_events.dart';
 import 'package:new1/utils/analytics_logger.dart';
@@ -611,6 +612,14 @@ class _CouponListScreenState extends State<CouponListScreen> {
           onCouponsChanged: () {
             if (mounted) _loadCoupons();
           },
+        );
+        if (!mounted) return;
+        await maybeAskVisitFeedback(
+          context,
+          restaurantId: outcome.restaurantId,
+          restaurantName: outcome.restaurantName ?? restaurantName,
+          trigger: 'coupon',
+          couponCode: coupon.code,
         );
       }
     } finally {

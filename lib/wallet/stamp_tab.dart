@@ -1,5 +1,6 @@
 import 'package:new1/widgets/category_strip.dart';
 import 'package:flutter/material.dart';
+import 'package:new1/coupon/visit_feedback_sheet.dart';
 
 import 'package:new1/config/analytics_events.dart';
 import 'package:new1/coupon/stamp_add_dialog.dart';
@@ -568,5 +569,12 @@ class _StampTabState extends State<StampTab> {
     );
     if (!mounted) return;
     await _load();
+    if (!mounted) return;
+    await maybeAskVisitFeedback(
+      context,
+      restaurantId: entry.restaurantId,
+      restaurantName: restaurant.name,
+      trigger: 'stamp',
+    );
   }
 }
