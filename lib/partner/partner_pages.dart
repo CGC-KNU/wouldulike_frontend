@@ -14,6 +14,7 @@ import 'partner_report_launcher.dart';
 import 'partner_design.dart';
 import 'widgets/content_post.dart';
 import 'widgets/home_metrics.dart';
+import 'widgets/communication_entry.dart';
 
 typedef PartnerRequest = Future<Map<String, dynamic>> Function(String route,
     {String method, Map<String, dynamic>? body});
@@ -640,6 +641,11 @@ class PartnerPageState extends State<PartnerPage> {
                           fontSize: 11.5, color: PartnerDesign.muted)),
                 ])),
           ])),
+      if (store['restaurant_id'] is num)
+        PartnerCommunicationEntry(
+            key: ValueKey('${widget.scope}:communication'),
+            restaurantId: (store['restaurant_id'] as num).toInt(),
+            access: widget.access),
       _pinCard(store),
       Padding(
           padding: const EdgeInsets.only(top: 6, bottom: 10),
