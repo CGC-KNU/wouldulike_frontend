@@ -614,13 +614,14 @@ class _CouponListScreenState extends State<CouponListScreen> {
           },
         );
         if (!mounted) return;
-        await maybeAskVisitFeedback(
+        final rewarded = await maybeAskVisitFeedback(
           context,
           restaurantId: outcome.restaurantId,
           restaurantName: outcome.restaurantName ?? restaurantName,
           trigger: 'coupon',
           couponCode: coupon.code,
         );
+        if (rewarded && mounted) _loadCoupons();
       }
     } finally {
       if (mounted && _processingCouponCode == coupon.code) {

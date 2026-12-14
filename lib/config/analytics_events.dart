@@ -126,7 +126,7 @@ class AnalyticsEvents {
   static const AnalyticsEvent couponDoneStampPrompt = AnalyticsEvent._('coupon_done_stamp_prompt');
   /// 쿠폰·스탬프 직후 한 줄 만족도 시트가 열림 (trigger: coupon · stamp, 1214)
   static const AnalyticsEvent visitFeedbackShown = AnalyticsEvent._('visit_feedback_shown');
-  /// 한 줄 만족도 보냄 (tags: 고른 코드 쉼표, has_comment: 0·1 — 글 본문은 보내지 않는다)
+  /// 한 줄 만족도 보냄 (tags: 고른 코드 쉼표, has_comment: 0·1, reward: 보상 쿠폰 받음 0·1 — 글 본문은 보내지 않는다)
   static const AnalyticsEvent visitFeedbackSubmit = AnalyticsEvent._('visit_feedback_submit');
   /// 한 줄 만족도 「다음에 할게요」·바깥 눌러 닫음
   static const AnalyticsEvent visitFeedbackSkip = AnalyticsEvent._('visit_feedback_skip');
@@ -222,6 +222,7 @@ class AnalyticsEvents {
   static const String paramTrigger = 'trigger';
   static const String paramTags = 'tags';
   static const String paramHasComment = 'has_comment';
+  static const String paramReward = 'reward';
   static const String paramScrollDepth = 'scroll_depth';
   static const String paramSchoolCode = 'school_code';
   static const String paramCollegeCode = 'college_code';

@@ -18,16 +18,18 @@ import 'package:new1/utils/analytics_logger.dart';
 /// 앱을 다시 내지 않고 바꿀 수 있게.
 ///
 /// 서버가 늦거나 실패하면 조용히 넘어간다. 쿠폰·스탬프 흐름을 막지 않는다.
-Future<void> maybeAskVisitFeedback(
+/// 「다음에 할게요」로 닫아도 서버에 남겨 그날 그 매장은 다시 묻지 않는다(1214 결정 3).
+/// 보내서 보상 쿠폰을 받았으면 true — 부른 화면이 쿠폰 목록을 새로 불러오게.
+Future<bool> maybeAskVisitFeedback(
   BuildContext context, {
   required int restaurantId,
   String? restaurantName,
   required String trigger,
   String? couponCode,
 }) async {
-  if (restaurantId <= 0) return;
+  if (restaurantId <= 0) return false;
   final form = await VisitFeedbackApi.check(restaurantId);
-  if (form == null || !context.mounted) return;
+  if (form == null || !context.mounted) return false;
   AnalyticsLogger.logEvent(
     AnalyticsEvents.visitFeedbackShown,
     parameters: {
@@ -35,7 +37,7 @@ Future<void> maybeAskVisitFeedback(
       AnalyticsEvents.paramTrigger: trigger,
     },
   );
-  final sent = await showModalBottomSheet<bool>(
+  final result = await showModalBottomSheet<VisitFeedbackResult>(
     context: context,
     useRootNavigator: true,
     routeSettings: const RouteSettings(name: ScreenIds.sheetVisitFeedback),
@@ -49,7 +51,9 @@ Future<void> maybeAskVisitFeedback(
       couponCode: couponCode,
     ),
   );
-  if (sent != true) {
+  if (result == null) {
+    unawaited(
+        VisitFeedbackApi.skip(restaurantId: restaurantId, trigger: trigger));
     AnalyticsLogger.logEvent(
       AnalyticsEvents.visitFeedbackSkip,
       parameters: {
@@ -57,7 +61,21 @@ Future<void> maybeAskVisitFeedback(
         AnalyticsEvents.paramTrigger: trigger,
       },
     );
+    return false;
   }
+  return result.reward != null;
+}
+
+/// 보내서 받은 보상 쿠폰 (매장마다 한 달에 한 번, 24시간).
+class VisitFeedbackReward {
+  const VisitFeedbackReward({required this.title, this.restaurantName});
+  final String title;
+  final String? restaurantName;
+}
+
+class VisitFeedbackResult {
+  const VisitFeedbackResult({this.reward});
+  final VisitFeedbackReward? reward;
 }
 
 class VisitFeedbackOption {
@@ -79,6 +97,8 @@ class VisitFeedbackForm {
     required this.groups,
     required this.maxTags,
     required this.commentPlaceholder,
+    this.rewardTitle,
+    this.rewardHours = 24,
   });
 
   factory VisitFeedbackForm.fromJson(Map<String, dynamic> json) {
@@ -101,6 +121,9 @@ class VisitFeedbackForm {
       }
     }
     final maxTags = int.tryParse('${json['max_tags'] ?? ''}') ?? 3;
+    final reward = json['reward'];
+    final rewardTitle =
+        reward is Map ? reward['title']?.toString().trim() : null;
     return VisitFeedbackForm(
       title: json['title']?.toString() ?? '오늘 어땠어요?',
       subtitle: json['subtitle']?.toString() ?? '',
@@ -108,6 +131,10 @@ class VisitFeedbackForm {
       maxTags: maxTags.clamp(1, 4),
       commentPlaceholder:
           json['comment_placeholder']?.toString() ?? '한 줄 더 남기기 (선택)',
+      rewardTitle:
+          (rewardTitle != null && rewardTitle.isNotEmpty) ? rewardTitle : null,
+      rewardHours:
+          reward is Map ? int.tryParse('${reward['hours'] ?? ''}') ?? 24 : 24,
     );
   }
 
@@ -116,6 +143,10 @@ class VisitFeedbackForm {
   final List<VisitFeedbackGroup> groups;
   final int maxTags;
   final String commentPlaceholder;
+
+  /// 보내면 줄 그 매장 기본 쿠폰 혜택 이름. null 이면 보상 없음(이번 달 이미 받음 · 기본 쿠폰 없는 매장).
+  final String? rewardTitle;
+  final int rewardHours;
 
   /// 「오늘 {store} 어땠어요?」 — 매장 이름을 모르면 그 자리를 빼고 붙인다.
   String titleFor(String? store) {
@@ -157,7 +188,8 @@ class VisitFeedbackApi {
     }
   }
 
-  static Future<bool> submit({
+  /// 보내기. 실패면 null, 성공이면 받은 보상(없으면 reward null).
+  static Future<VisitFeedbackResult?> submit({
     required int restaurantId,
     required String trigger,
     required List<String> tags,
@@ -182,10 +214,41 @@ class VisitFeedbackApi {
         },
       );
       // 409 = 오늘 이미 남김. 손님 입장에선 보낸 것과 같다.
-      return res.statusCode == 201 || res.statusCode == 409;
+      if (res.statusCode == 409) return const VisitFeedbackResult();
+      if (res.statusCode != 201) return null;
+      final body = jsonDecode(utf8.decode(res.bodyBytes));
+      final reward = body is Map ? body['reward'] : null;
+      if (reward is Map && (reward['title']?.toString() ?? '').isNotEmpty) {
+        return VisitFeedbackResult(
+          reward: VisitFeedbackReward(
+            title: reward['title'].toString(),
+            restaurantName: reward['restaurant_name']?.toString(),
+          ),
+        );
+      }
+      return const VisitFeedbackResult();
     } catch (e) {
       if (kDebugMode) debugPrint('[VisitFeedback] submit 실패: $e');
-      return false;
+      return null;
+    }
+  }
+
+  /// 「다음에 할게요」 — 그날 그 매장은 다시 묻지 않게 남긴다. 실패해도 그냥 넘어간다.
+  static Future<void> skip({
+    required int restaurantId,
+    required String trigger,
+  }) async {
+    try {
+      await ApiClient.postWithoutThrow(
+        _path,
+        body: {
+          'restaurant_id': restaurantId,
+          'trigger': trigger,
+          'skipped': true,
+        },
+      );
+    } catch (e) {
+      if (kDebugMode) debugPrint('[VisitFeedback] skip 실패: $e');
     }
   }
 }
@@ -221,6 +284,7 @@ class _VisitFeedbackSheetState extends State<VisitFeedbackSheet> {
   final TextEditingController _comment = TextEditingController();
   bool _sending = false;
   bool _done = false;
+  VisitFeedbackReward? _reward;
   String? _error;
 
   bool get _canSend =>
@@ -255,7 +319,7 @@ class _VisitFeedbackSheetState extends State<VisitFeedbackSheet> {
       _error = null;
     });
     final comment = _comment.text.trim();
-    final ok = await VisitFeedbackApi.submit(
+    final result = await VisitFeedbackApi.submit(
       restaurantId: widget.restaurantId,
       trigger: widget.trigger,
       tags: List.of(_picked),
@@ -263,7 +327,7 @@ class _VisitFeedbackSheetState extends State<VisitFeedbackSheet> {
       couponCode: widget.couponCode,
     );
     if (!mounted) return;
-    if (!ok) {
+    if (result == null) {
       setState(() {
         _sending = false;
         _error = '보내지 못했어요. 잠시 뒤 다시 눌러 주세요.';
@@ -278,14 +342,19 @@ class _VisitFeedbackSheetState extends State<VisitFeedbackSheet> {
         // 본문은 GA4 에 보내지 않는다 — 고른 코드와 글 유무만.
         AnalyticsEvents.paramTags: _picked.join(','),
         AnalyticsEvents.paramHasComment: comment.isEmpty ? 0 : 1,
+        AnalyticsEvents.paramReward: result.reward == null ? 0 : 1,
       },
     );
     setState(() {
       _sending = false;
       _done = true;
+      _reward = result.reward;
     });
-    await Future<void>.delayed(const Duration(milliseconds: 1100));
-    if (mounted) Navigator.of(context).pop(true);
+    // 쿠폰을 받았으면 무엇을 받았는지 읽을 시간을 조금 더 준다
+    await Future<void>.delayed(
+      Duration(milliseconds: result.reward == null ? 1100 : 2400),
+    );
+    if (mounted) Navigator.of(context).pop(result);
   }
 
   @override
@@ -310,24 +379,45 @@ class _VisitFeedbackSheetState extends State<VisitFeedbackSheet> {
   }
 
   Widget _thanks() {
-    return const SizedBox(
+    final reward = _reward;
+    return SizedBox(
       width: double.infinity,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(24, 36, 24, 36),
+        padding: const EdgeInsets.fromLTRB(24, 36, 24, 36),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.favorite_rounded, color: _primary, size: 36),
-            SizedBox(height: 12),
+            Icon(
+              reward == null
+                  ? Icons.favorite_rounded
+                  : Icons.confirmation_number_rounded,
+              color: _primary,
+              size: 36,
+            ),
+            const SizedBox(height: 12),
             Text(
-              '고마워요! 잘 전해 둘게요',
-              style: TextStyle(
+              reward == null ? '고마워요! 잘 전해 둘게요' : '고마워요! 쿠폰이 도착했어요',
+              style: const TextStyle(
                 fontFamily: 'Pretendard',
                 fontSize: 17,
                 fontWeight: FontWeight.w800,
                 color: _ink,
               ),
             ),
+            if (reward != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                '${reward.title} · ${widget.form.rewardHours}시간 안에 쓸 수 있어요\n쿠폰함에서 확인하세요',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontFamily: 'Pretendard',
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                  height: 1.5,
+                  color: _sub,
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -374,6 +464,10 @@ class _VisitFeedbackSheetState extends State<VisitFeedbackSheet> {
                 color: _sub,
               ),
             ),
+          ],
+          if (form.rewardTitle != null) ...[
+            const SizedBox(height: 12),
+            _rewardBanner(form.rewardTitle!, form.rewardHours),
           ],
           for (final group in form.groups) ...[
             const SizedBox(height: 16),
@@ -475,8 +569,7 @@ class _VisitFeedbackSheetState extends State<VisitFeedbackSheet> {
           ),
           Center(
             child: TextButton(
-              onPressed:
-                  _sending ? null : () => Navigator.of(context).pop(false),
+              onPressed: _sending ? null : () => Navigator.of(context).pop(),
               child: const Text(
                 '다음에 할게요',
                 style: TextStyle(
@@ -485,6 +578,48 @@ class _VisitFeedbackSheetState extends State<VisitFeedbackSheet> {
                   fontWeight: FontWeight.w700,
                   color: _sub,
                 ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _rewardBanner(String title, int hours) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEEEDFC),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.confirmation_number_rounded,
+              color: _primary, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  const TextSpan(text: '보내면 이 매장 쿠폰을 드려요\n'),
+                  TextSpan(
+                    text: '$title · $hours시간',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w500,
+                      fontSize: 12.5,
+                      color: Color(0xFF6B6F9A),
+                    ),
+                  ),
+                ],
+              ),
+              style: const TextStyle(
+                fontFamily: 'Pretendard',
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                height: 1.45,
+                color: _primary,
               ),
             ),
           ),

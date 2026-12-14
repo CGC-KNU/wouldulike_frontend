@@ -1084,13 +1084,14 @@ class _HomeContentState extends State<HomeContent> {
           },
         );
         if (!mounted) return;
-        await maybeAskVisitFeedback(
+        final rewarded = await maybeAskVisitFeedback(
           context,
           restaurantId: outcome.restaurantId,
           restaurantName: outcome.restaurantName,
           trigger: 'coupon',
           couponCode: coupon.code,
         );
+        if (rewarded && mounted) _loadAffiliateCoupons();
       }
     } finally {
       if (mounted && _processingHomeCouponCode == coupon.code) {

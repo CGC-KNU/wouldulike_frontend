@@ -3314,12 +3314,13 @@ class _AffiliateRestaurantDetailSheetState
       }
     }
     if (stamped && mounted) {
-      await maybeAskVisitFeedback(
+      final rewarded = await maybeAskVisitFeedback(
         context,
         restaurantId: widget.restaurant.id,
         restaurantName: widget.restaurant.name,
         trigger: 'stamp',
       );
+      if (rewarded && mounted) await _refreshCoupons();
     }
   }
 
@@ -3566,13 +3567,14 @@ class _AffiliateRestaurantDetailSheetState
         if (!mounted) return;
         await presentLimitedBonusIfAny(context, outcome.bonusCoupon);
         if (!mounted) return;
-        await maybeAskVisitFeedback(
+        final rewarded = await maybeAskVisitFeedback(
           context,
           restaurantId: widget.restaurant.id,
           restaurantName: widget.restaurant.name,
           trigger: 'coupon',
           couponCode: coupon.code,
         );
+        if (rewarded && mounted) await _refreshCoupons();
       }
     } finally {
       if (mounted) {
