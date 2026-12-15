@@ -216,13 +216,14 @@ DeepLinkTarget? resolveWouldUlikeDeepLink(Uri uri) {
   if (dest == 'partner') {
     final rid = int.tryParse(uri.queryParameters['restaurant_id'] ?? '');
     if (uri.userInfo.isNotEmpty ||
-        rest.length != 2 ||
+        (rest.length != 2 && !(rest.length == 1 && rest[0] == 'notices')) ||
         !{'notices', 'inquiries'}.contains(rest[0]) ||
         rid == null ||
         rid <= 0 ||
         rid > 9007199254740991 ||
-        !RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
-            .hasMatch(rest[1].toLowerCase())) {
+        (rest.length == 2 &&
+            !RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+                .hasMatch(rest[1].toLowerCase()))) {
       return null;
     }
     return DeepLinkTarget(
@@ -230,7 +231,7 @@ DeepLinkTarget? resolveWouldUlikeDeepLink(Uri uri) {
             ? DeepLinkScreen.partnerNotice
             : DeepLinkScreen.partnerInquiry,
         restaurantId: rid,
-        communicationId: rest[1].toLowerCase());
+        communicationId: rest.length == 2 ? rest[1].toLowerCase() : null);
   }
   return _resolveDestination(dest, rest);
 }
