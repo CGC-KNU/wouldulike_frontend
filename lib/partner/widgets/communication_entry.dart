@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../communication_api.dart';
 import '../communication_page.dart';
+import '../partner_api_client.dart';
 import '../partner_access_controller.dart';
 import '../partner_design.dart';
 
@@ -73,7 +74,12 @@ class _PartnerCommunicationEntryState extends State<PartnerCommunicationEntry>
           _error = null;
         });
       }
-    } catch (_) {
+    } catch (e) {
+      if (mounted &&
+          e is PartnerApiException &&
+          [401, 403, 404].contains(e.status)) {
+        setState(() => _summary = {});
+      }
       if (mounted) setState(() => _error = '소식을 불러오지 못했습니다.');
     } finally {
       _running = false;

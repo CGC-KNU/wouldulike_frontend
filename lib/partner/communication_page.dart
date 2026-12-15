@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'communication_api.dart';
+import 'partner_api_client.dart';
 import 'partner_access_controller.dart';
 import 'partner_design.dart';
 
@@ -110,6 +111,10 @@ class _PartnerCommunicationPageState extends State<PartnerCommunicationPage>
     try {
       final data = await _api.request('summary');
       if (mounted && _allowed) setState(() => _summary = data);
+    } on PartnerApiException catch (e) {
+      if (mounted && _allowed && [401, 403, 404].contains(e.status)) {
+        setState(() => _summary = {});
+      }
     } catch (_) {/* The main request displays transport failures. */}
   }
 
@@ -186,6 +191,16 @@ class _PartnerCommunicationPageState extends State<PartnerCommunicationPage>
           try {
             await _api.request('$tab/$id/read', method: 'POST', body: readBody);
             await _loadSummary();
+          } on PartnerApiException catch (e) {
+            if (mounted &&
+                epoch == _epoch &&
+                tab == 'notices' &&
+                [401, 403, 404].contains(e.status)) {
+              setState(() {
+                _detail = {};
+                _error = '$e';
+              });
+            }
           } catch (_) {/* A failed receipt remains unread on the server. */}
         });
       }
@@ -193,7 +208,16 @@ class _PartnerCommunicationPageState extends State<PartnerCommunicationPage>
         scheduleMicrotask(() => _refresh(force: true));
       }
     } catch (e) {
-      if (mounted && epoch == _epoch && _allowed) setState(() => _error = '$e');
+      if (mounted && epoch == _epoch && _allowed) {
+        setState(() {
+          _error = '$e';
+          if (tab == 'notices') {
+            _detail = {};
+            _items = [];
+            _summary = {};
+          }
+        });
+      }
     } finally {
       if (mounted && epoch == _epoch) setState(() => _loading = false);
     }
@@ -478,7 +502,19 @@ class _PartnerCommunicationPageState extends State<PartnerCommunicationPage>
           if (notice.isNotEmpty)
             Padding(
                 padding: const EdgeInsets.only(top: 12),
-                child: Text('관련 공지 · ${notice['title_snapshot']}'))
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('관련 공지 · ${notice['title_snapshot']}'),
+                      if (notice['available'] == true && notice['id'] != null)
+                        TextButton(
+                            onPressed: () =>
+                                _navigate('notices', '${notice['id']}'),
+                            child: const Text('공지 원문 보기'))
+                      else
+                        const Text('현재 열람할 수 없는 공지',
+                            style: TextStyle(color: Colors.grey)),
+                    ]))
         ])),
       if (_hasOlder)
         TextButton(

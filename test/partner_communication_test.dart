@@ -3,6 +3,19 @@ import 'package:new1/partner/communication_api.dart';
 import 'package:new1/services/deep_link_service.dart';
 
 void main() {
+  test('notice digest opens the selected store list without a notice UUID', () {
+    final target = resolveWouldUlikeDeepLink(
+        Uri.parse('wouldulike://partner/notices?restaurant_id=124'))!;
+    expect(target.screen, DeepLinkScreen.partnerNotice);
+    expect(target.restaurantId, 124);
+    expect(target.communicationId, isNull);
+    expect(
+        resolveWouldUlikeDeepLink(
+            Uri.parse('wouldulike://partner/inquiries?restaurant_id=124')),
+        isNull);
+    expect(resolveWouldUlikeDeepLink(Uri.parse('wouldulike://partner/notices')),
+        isNull);
+  });
   test('partner deep links retain store and UUID and require both', () {
     const id = '39f27abd-60b1-491f-8eac-9b8c6ebcc13a';
     final target = resolveWouldUlikeDeepLink(

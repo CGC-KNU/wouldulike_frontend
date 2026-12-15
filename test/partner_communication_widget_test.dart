@@ -8,6 +8,8 @@ class MemoryCommunicationApi extends CommunicationApi {
   MemoryCommunicationApi() : super(123);
   int noticeReads = 0;
   int historyRevision = 1;
+  bool noticeAvailable = true;
+  Map<String, dynamic>? relatedNotice;
   final messages = <Map<String, dynamic>>[
     {
       'id': 'msg:1',
@@ -40,7 +42,7 @@ class MemoryCommunicationApi extends CommunicationApi {
       'needs_reply': messages.last['sender_side'] == 'OWNER',
       'status':
           messages.last['sender_side'] == 'OWNER' ? 'RECEIVED' : 'ANSWERED',
-      'notice': null
+      'notice': relatedNotice
     };
     if (route == 'summary') {
       return {
@@ -65,6 +67,7 @@ class MemoryCommunicationApi extends CommunicationApi {
       };
     }
     if (route == 'notices/notice-1') {
+      if (!noticeAvailable) throw StateError('현재 열람할 수 없는 공지');
       return {
         'item': {
           'id': 'notice-1',
@@ -123,6 +126,50 @@ PartnerAccessController access() => PartnerAccessController()
   ..state = PartnerAccess.owner
   ..stores = const [PartnerStore(123, '테스트 매장')];
 void main() {
+  testWidgets(
+      'a rejected notice refresh removes the cached body and next actions',
+      (tester) async {
+    final controller = access(), api = MemoryCommunicationApi();
+    await tester.pumpWidget(MaterialApp(
+        home: PartnerCommunicationPage(
+            access: controller,
+            restaurantId: 123,
+            api: api,
+            initialId: 'notice-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('공지 본문을 읽었습니다'), findsOneWidget);
+    api.noticeAvailable = false;
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('공지 본문을 읽었습니다'), findsNothing);
+    expect(find.textContaining('현재 열람할 수 없는 공지'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+  testWidgets(
+      'inquiry keeps its title and replies after notice access is removed',
+      (tester) async {
+    final controller = access(), api = MemoryCommunicationApi();
+    api.relatedNotice = {
+      'id': 'notice-1',
+      'title_snapshot': '당시 공지 제목',
+      'available': false
+    };
+    await tester.pumpWidget(MaterialApp(
+        home: PartnerCommunicationPage(
+            access: controller,
+            restaurantId: 123,
+            api: api,
+            initialTab: 'inquiries',
+            initialId: 'inquiry-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('관련 공지 · 당시 공지 제목'), findsOneWidget);
+    expect(find.text('현재 열람할 수 없는 공지'), findsOneWidget);
+    expect(find.text('공지 원문 보기'), findsNothing);
+    expect(find.text('운영팀 답변'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
   testWidgets('redacted history replaces already displayed message bodies',
       (tester) async {
     final controller = access(), api = MemoryCommunicationApi();
