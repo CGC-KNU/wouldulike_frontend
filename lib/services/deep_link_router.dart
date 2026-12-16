@@ -97,8 +97,8 @@ class DeepLinkRouter {
         code: code, entry: target.entry ?? 'deeplink');
   }
 
-  /// 스토리·QR 쿠폰 코드 링크. 로그인부터 시키고, 코드가 채워진 「코드 입력」 창을 연다.
-  /// 받기는 사용자가 「쿠폰 받기」를 눌러야 한다 — 링크만 열어도 쿠폰이 나가면 미리보기·잘못 누름에도 발급된다.
+  /// 링크·QR 쿠폰 코드. 로그인부터 시키고 바로 받는다(1216 결정: 링크·QR 은 「바로 발급」).
+  /// 받는 동안·실패했을 때는 코드가 채워진 「코드 입력」 창이 보인다. 골라 받는 코드면 매장 고르기로 이어진다.
   static Future<void> _openCouponCode(
       BuildContext context, String? code) async {
     if (code == null || code.isEmpty) return;
@@ -116,6 +116,7 @@ class DeepLinkRouter {
     await presentReferralCodeSheet(
       context,
       initialCode: code,
+      autoSubmit: true,
       claimSource: 'code_link',
     );
   }
