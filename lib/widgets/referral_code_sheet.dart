@@ -35,9 +35,13 @@ class ReferralSheetResult {
   final LimitedCouponOffer? selectOffer;
 }
 
+/// [initialCode] 가 있으면 그 코드를 채운 채로 연다(스토리·QR 쿠폰 코드 링크).
+/// [claimSource] 는 GA4 coupon_claim 의 source — 손으로 넣으면 referral_code_sheet, 링크면 code_link.
 Future<ReferralSheetResult?> presentReferralCodeSheet(
-  BuildContext context,
-) async {
+  BuildContext context, {
+  String? initialCode,
+  String claimSource = 'referral_code_sheet',
+}) async {
   final result = await showModalBottomSheet<ReferralSheetResult>(
     context: context,
     isScrollControlled: true,
@@ -45,7 +49,10 @@ Future<ReferralSheetResult?> presentReferralCodeSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (_) => const ReferralCodeSheet(),
+    builder: (_) => ReferralCodeSheet(
+      initialCode: initialCode,
+      claimSource: claimSource,
+    ),
   );
   if (!context.mounted || result == null) return result;
 
@@ -108,14 +115,22 @@ Future<ReferralSheetResult?> presentReferralCodeSheet(
 }
 
 class ReferralCodeSheet extends StatefulWidget {
-  const ReferralCodeSheet({super.key});
+  const ReferralCodeSheet({
+    super.key,
+    this.initialCode,
+    this.claimSource = 'referral_code_sheet',
+  });
+
+  final String? initialCode;
+  final String claimSource;
 
   @override
   State<ReferralCodeSheet> createState() => ReferralCodeSheetState();
 }
 
 class ReferralCodeSheetState extends State<ReferralCodeSheet> {
-  final TextEditingController _controller = TextEditingController();
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initialCode?.trim() ?? '');
   bool _isSubmitting = false;
   String? _inputError;
 
@@ -178,7 +193,7 @@ class ReferralCodeSheetState extends State<ReferralCodeSheet> {
             // 추천코드 쿠폰은 식당이 정해져 있지 않을 수 있다 — 없으면 뺀다.
             if (coupon?.restaurantId != null)
               AnalyticsEvents.paramRestaurantId: coupon!.restaurantId,
-            AnalyticsEvents.paramSource: 'referral_code_sheet',
+            AnalyticsEvents.paramSource: widget.claimSource,
           },
         );
       }

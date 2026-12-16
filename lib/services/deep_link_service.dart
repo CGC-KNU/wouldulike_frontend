@@ -59,6 +59,9 @@ enum DeepLinkScreen {
 
   /// 앱 내 설문 (wouldulike://survey/<code>)
   survey,
+
+  /// 쿠폰 코드 받기 (wouldulike://code/<쿠폰 코드>) — 코드가 채워진 「코드 입력」 창
+  couponCode,
   partnerNotice,
   partnerInquiry,
 }
@@ -73,6 +76,7 @@ class DeepLinkTarget {
     this.surveyCode,
     this.entry,
     this.communicationId,
+    this.couponCode,
   });
 
   final DeepLinkScreen screen;
@@ -91,6 +95,9 @@ class DeepLinkTarget {
   final String? entry;
   final String? communicationId;
 
+  /// 「코드 입력」 창에 채울 쿠폰 코드(대문자). 스토리·QR 링크로 들어온다.
+  final String? couponCode;
+
   /// 하단 탭 번호 ([AppTab]). 지도 홈(가운데)은 식당·내 지갑을 시트 탭으로 나눠 담는다.
   int get tabIndex {
     switch (screen) {
@@ -104,6 +111,7 @@ class DeepLinkTarget {
       case DeepLinkScreen.restaurantDetail:
       case DeepLinkScreen.wallet:
       case DeepLinkScreen.shop:
+      case DeepLinkScreen.couponCode:
       case DeepLinkScreen.raffleEntries:
       case DeepLinkScreen.raffleWinners:
       case DeepLinkScreen.raffleTerms:
@@ -148,6 +156,7 @@ class DeepLinkTarget {
       case DeepLinkScreen.profile:
       case DeepLinkScreen.login:
       case DeepLinkScreen.survey:
+      case DeepLinkScreen.couponCode:
       case DeepLinkScreen.partnerNotice:
       case DeepLinkScreen.partnerInquiry:
         return true;
@@ -307,6 +316,14 @@ DeepLinkTarget? _resolveDestination(String dest, List<String> rest) {
         screen: DeepLinkScreen.survey,
         surveyCode: surveyCode.isEmpty ? null : surveyCode,
       );
+    case 'code':
+      // 쿠폰 코드는 서버가 대소문자 없이 받는다. 주소에 들어오는 값이라 영문·숫자만 받는다.
+      final couponCode = rest.isNotEmpty ? rest.first.trim().toUpperCase() : '';
+      if (!RegExp(r'^[A-Z0-9_-]{1,40}$').hasMatch(couponCode)) return null;
+      return DeepLinkTarget(
+        screen: DeepLinkScreen.couponCode,
+        couponCode: couponCode,
+      );
     case 'mission':
     case 'missions':
     case 'welcome':
@@ -461,6 +478,10 @@ Uri _customSchemeFromBridgeQuery(Map<String, String> params) {
       return id.isEmpty
           ? Uri.parse('wouldulike://survey')
           : Uri.parse('wouldulike://survey/$id');
+    case 'code':
+      return id.isEmpty
+          ? Uri.parse('wouldulike://')
+          : Uri.parse('wouldulike://code/${Uri.encodeComponent(id)}');
     case 'mission':
     case 'missions':
     case 'welcome':
