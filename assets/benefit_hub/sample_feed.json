@@ -1,0 +1,577 @@
+{
+  "sample": true,
+  "_note": "혜택 탭 준비용 샘플(2026-12-09). 학생회 줄은 12/9 학생회 인스타 조사 값, 전국·청년 줄은 목업 Rev.1 예시. 실제 연동 때 세틀라이트 허브 앱용 API 로 바뀐다. 받기 링크는 각 회사 첫 화면으로 임시로 넣었다. 학사력(academic)은 12/10 각 학교 학사력 · 학사안내 공지에서 옮겨 적은 실제 날짜다.",
+  "synced_at": "2026-12-09T19:00:00+09:00",
+  "terms": [
+    {
+      "campus": "경북대",
+      "title": "기말고사 기간이 다가와요",
+      "subtitle": "시험기간에 쓰기 좋은 혜택부터 보여 드려요",
+      "short_name": "시험기간",
+      "starts_on": "2026-12-14",
+      "ends_on": "2026-12-18"
+    },
+    {
+      "campus": "경북대",
+      "title": "겨울방학이 시작돼요",
+      "subtitle": "방학에 쓰기 좋은 혜택부터 보여 드려요",
+      "short_name": "방학",
+      "starts_on": "2026-12-21",
+      "ends_on": "2027-01-10"
+    },
+    {
+      "campus": "영남대",
+      "title": "기말고사 기간이 다가와요",
+      "subtitle": "시험기간에 쓰기 좋은 혜택부터 보여 드려요",
+      "short_name": "시험기간",
+      "starts_on": "2026-12-14",
+      "ends_on": "2026-12-18"
+    },
+    {
+      "campus": "영남대",
+      "title": "겨울 계절학기가 시작돼요",
+      "subtitle": "계절학기 듣는 동안 쓰기 좋은 혜택이에요",
+      "short_name": "계절학기",
+      "starts_on": "2026-12-21",
+      "ends_on": "2027-01-13"
+    },
+    {
+      "campus": "계명대",
+      "title": "기말고사 기간이 다가와요",
+      "subtitle": "시험기간에 쓰기 좋은 혜택부터 보여 드려요",
+      "short_name": "시험기간",
+      "starts_on": "2026-12-14",
+      "ends_on": "2026-12-18"
+    },
+    {
+      "campus": "계명대",
+      "title": "동계 계절학기가 시작돼요",
+      "subtitle": "계절학기 듣는 동안 쓰기 좋은 혜택이에요",
+      "short_name": "계절학기",
+      "starts_on": "2026-12-21",
+      "ends_on": "2027-01-12"
+    }
+  ],
+  "academic": {
+    "경북대": {
+      "term_label": "2026학년도 2학기",
+      "source": {
+        "label": "경북대 2026학년도 학사력",
+        "url": "https://www.knu.ac.kr/wbbs/wbbs/user/yearSchedule/index.action?menu_idx=43",
+        "checked_at": "2026-12-10"
+      },
+      "events": [
+        {
+          "title": "보강 기간",
+          "starts_on": "2026-12-08",
+          "ends_on": "2026-12-11",
+          "note": "추석·개천절·한글날 휴강분"
+        },
+        {
+          "title": "기말고사",
+          "starts_on": "2026-12-14",
+          "ends_on": "2026-12-18"
+        },
+        {
+          "title": "동계방학 시작",
+          "starts_on": "2026-12-21",
+          "ends_on": "2026-12-21"
+        },
+        {
+          "title": "겨울 계절수업 개강",
+          "starts_on": "2026-12-22",
+          "ends_on": "2026-12-22"
+        }
+      ]
+    },
+    "영남대": {
+      "term_label": "2026학년도 2학기",
+      "source": {
+        "label": "영남대 학사안내 공지",
+        "url": "https://www.yu.ac.kr/main/bachelor/bachelor-guide.do",
+        "checked_at": "2026-12-10"
+      },
+      "events": [
+        {
+          "title": "기말시험",
+          "starts_on": "2026-12-14",
+          "ends_on": "2026-12-18",
+          "note": "시험 날 신분 확인 서류를 챙겨요"
+        },
+        {
+          "title": "기말 추가시험",
+          "starts_on": "2026-12-21",
+          "ends_on": "2026-12-23",
+          "date_text": "12/21 (월) · 12/23 (수)"
+        },
+        {
+          "title": "겨울 계절학기 수업",
+          "starts_on": "2026-12-21",
+          "ends_on": "2027-01-13",
+          "note": "12/22 개교기념일은 쉬어요"
+        },
+        {
+          "title": "성적 조기열람",
+          "starts_on": "2026-12-28",
+          "ends_on": "2026-12-28",
+          "note": "강의평가를 마친 사람만"
+        },
+        {
+          "title": "성적 열람",
+          "starts_on": "2026-12-29",
+          "ends_on": "2027-01-04",
+          "note": "학생URP › 성적관리 › 현학기성적조회"
+        }
+      ]
+    },
+    "계명대": {
+      "term_label": "2026학년도 2학기",
+      "source": {
+        "label": "계명대 2026학년도 2학기 학사업무 일정",
+        "url": "https://www.kmu.ac.kr/page.jsp?mnu_uid=3373",
+        "checked_at": "2026-12-10"
+      },
+      "events": [
+        {
+          "title": "보강일",
+          "starts_on": "2026-12-08",
+          "ends_on": "2026-12-11",
+          "note": "추석·개천절·한글날 휴강분"
+        },
+        {
+          "title": "2학기 휴학 마감",
+          "starts_on": "2026-12-11",
+          "ends_on": "2026-12-11"
+        },
+        {
+          "title": "동계 계절학기 등록",
+          "starts_on": "2026-12-14",
+          "ends_on": "2026-12-16"
+        },
+        {
+          "title": "2학기 정기시험(기말)",
+          "starts_on": "2026-12-14",
+          "ends_on": "2026-12-18"
+        },
+        {
+          "title": "동계 계절학기 수업",
+          "starts_on": "2026-12-21",
+          "ends_on": "2027-01-12",
+          "note": "15일간"
+        },
+        {
+          "title": "성적 조회 · 이의 신청",
+          "starts_on": "2027-01-04",
+          "ends_on": "2027-01-06"
+        }
+      ]
+    }
+  },
+  "colleges": {
+    "경북대": [
+      "공과대학",
+      "IT대학",
+      "사범대학",
+      "약학대학",
+      "의과대학",
+      "농업생명과학대학",
+      "자율전공학부",
+      "예술대학",
+      "생활과학대학",
+      "자연과학대학",
+      "첨단기술융합대학",
+      "행정학부",
+      "수의과대학",
+      "사회과학대학",
+      "경상대학",
+      "인문대학",
+      "치과대학"
+    ],
+    "영남대": [],
+    "계명대": []
+  },
+  "items": [
+    {
+      "id": "c-eng-1",
+      "origin": "council",
+      "category": "food",
+      "campus": "경북대",
+      "college": "공과대학",
+      "title": "한끼갈비",
+      "summary": "음료수 서비스 또는 납작만두",
+      "emoji": "🍖",
+      "verify_method": "학생증 · 공대 인증",
+      "restaurant_id": 74,
+      "source_label": "@knu_engineering 인스타",
+      "source_url": "https://www.instagram.com/knu_engineering/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "c-eng-2",
+      "origin": "council",
+      "category": "food",
+      "campus": "경북대",
+      "college": "공과대학",
+      "title": "닭동가리 경북대점",
+      "summary": "현금 결제 10% 할인 또는 사이드 메뉴 서비스",
+      "emoji": "🍗",
+      "verify_method": "학생증 · 공대 인증",
+      "restaurant_id": 146,
+      "source_label": "@knu_engineering 인스타",
+      "source_url": "https://www.instagram.com/knu_engineering/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "c-eng-3",
+      "origin": "council",
+      "category": "food",
+      "campus": "경북대",
+      "college": "공과대학",
+      "title": "핵밥 경북대점",
+      "summary": "계좌이체나 현금 결제 시 10% 할인",
+      "emoji": "🍚",
+      "verify_method": "학생증 · 공대 인증",
+      "restaurant_id": 233,
+      "source_label": "@knu_engineering 인스타",
+      "source_url": "https://www.instagram.com/knu_engineering/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "c-eng-4",
+      "origin": "council",
+      "category": "food",
+      "campus": "경북대",
+      "college": "공과대학",
+      "title": "다이와스시",
+      "summary": "타코야끼 6pcs 또는 음료 하나 제공",
+      "emoji": "🍣",
+      "verify_method": "학생증 · 공대 인증",
+      "restaurant_id": 56,
+      "source_label": "@knu_engineering 인스타",
+      "source_url": "https://www.instagram.com/knu_engineering/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "c-eng-5",
+      "origin": "council",
+      "category": "food",
+      "campus": "경북대",
+      "college": "공과대학",
+      "title": "스톡홀름샐러드 정문점",
+      "summary": "5,000원 이상 구매 시 5% 할인",
+      "emoji": "🥗",
+      "verify_method": "학생증 · 공대 인증",
+      "restaurant_id": 143,
+      "source_label": "@knu_engineering 인스타",
+      "source_url": "https://www.instagram.com/knu_engineering/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "c-eng-6",
+      "origin": "council",
+      "category": "life",
+      "campus": "경북대",
+      "college": "공과대학",
+      "title": "제이에스짐",
+      "summary": "헬스 1개월 6만 원 (정상가 9만 원)",
+      "emoji": "🏋️",
+      "verify_method": "학생증 · 공대 인증",
+      "source_label": "@knu_engineering 인스타",
+      "source_url": "https://www.instagram.com/knu_engineering/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "c-eng-7",
+      "origin": "council",
+      "category": "cafe",
+      "campus": "경북대",
+      "college": "공과대학",
+      "title": "메가MGC커피 북문점",
+      "summary": "현금 결제 5% 할인 · 음료 15잔에 아메리카노 1잔",
+      "description": "12~15시 주문은 빠지고, 픽업 주문만 돼요.",
+      "emoji": "🥤",
+      "verify_method": "학생증 · 공대 인증",
+      "good_now": true,
+      "source_label": "@knu_engineering 인스타",
+      "source_url": "https://www.instagram.com/knu_engineering/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "c-eng-8",
+      "origin": "council",
+      "category": "food",
+      "campus": "경북대",
+      "college": "공과대학",
+      "title": "벙커버거 경대점",
+      "summary": "버거 하나 주문 시 양파튀김 2개 (배달은 치즈볼)",
+      "emoji": "🍔",
+      "verify_method": "학생증 · 공대 인증",
+      "source_label": "@knu_engineering 인스타",
+      "source_url": "https://www.instagram.com/knu_engineering/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "c-eng-9",
+      "origin": "council",
+      "category": "food",
+      "campus": "경북대",
+      "college": "공과대학",
+      "title": "호랑이 쌀국수",
+      "summary": "테이블당 음료수 1개 증정",
+      "emoji": "🍜",
+      "verify_method": "학생증 · 공대 인증",
+      "source_label": "@knu_engineering 인스타",
+      "source_url": "https://www.instagram.com/knu_engineering/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "c-eng-10",
+      "origin": "council",
+      "category": "cafe",
+      "campus": "경북대",
+      "college": "공과대학",
+      "title": "워킹커피",
+      "summary": "아메리카노 · 라떼 학생 가격",
+      "emoji": "☕",
+      "verify_method": "학생증 · 공대 인증",
+      "source_label": "@knu_engineering 인스타",
+      "source_url": "https://www.instagram.com/knu_engineering/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "c-eng-11",
+      "origin": "council",
+      "category": "food",
+      "campus": "경북대",
+      "college": "공과대학",
+      "title": "구르메",
+      "summary": "계좌이체 · 현금 결제 시 5% 할인",
+      "emoji": "🍻",
+      "verify_method": "학생증 · 공대 인증",
+      "source_label": "@knu_engineering 인스타",
+      "source_url": "https://www.instagram.com/knu_engineering/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "c-eng-12",
+      "origin": "council",
+      "category": "food",
+      "campus": "경북대",
+      "college": "공과대학",
+      "title": "포크팬",
+      "summary": "2인 500ml · 4인 1.25L 음료 1개 제공",
+      "emoji": "🥘",
+      "verify_method": "학생증 · 공대 인증",
+      "source_label": "@knu_engineering 인스타",
+      "source_url": "https://www.instagram.com/knu_engineering/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "c-it-1",
+      "origin": "council",
+      "category": "food",
+      "campus": "경북대",
+      "college": "IT대학",
+      "title": "한끼갈비",
+      "summary": "테이블당 납작만두 한 판 또는 음료수 1개",
+      "emoji": "🍖",
+      "verify_method": "학생증 제시",
+      "restaurant_id": 74,
+      "apply_until": "2026-12-31",
+      "source_label": "@knu_it 인스타",
+      "source_url": "https://www.instagram.com/knu_it/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "c-it-2",
+      "origin": "council",
+      "category": "cafe",
+      "campus": "경북대",
+      "college": "IT대학",
+      "title": "더쪽 (THE ZZOK)",
+      "summary": "음료 현금 결제 10% 할인",
+      "emoji": "🧋",
+      "verify_method": "학생증 제시",
+      "apply_until": "2026-12-31",
+      "source_label": "@knu_it 인스타",
+      "source_url": "https://www.instagram.com/knu_it/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "c-it-3",
+      "origin": "council",
+      "category": "play",
+      "campus": "경북대",
+      "college": "IT대학",
+      "title": "스타300 경대북문볼링클럽",
+      "summary": "학생증 보여 주면 제휴 가격",
+      "emoji": "🎳",
+      "verify_method": "학생증 제시",
+      "apply_until": "2026-12-31",
+      "source_label": "@knu_it 인스타",
+      "source_url": "https://www.instagram.com/knu_it/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "c-knu-1",
+      "origin": "council",
+      "category": "play",
+      "campus": "경북대",
+      "title": "하이원리조트 스키캠프",
+      "summary": "2박 3일 21만 원 (숙박 · 리프트 · 장비 · 식사 4식)",
+      "emoji": "🎿",
+      "verify_method": "재학 · 졸업 · 휴학 · 대학원생, 구글폼 신청",
+      "source_label": "@knu_sangsang_jh 인스타 (총학생회)",
+      "source_url": "https://www.instagram.com/knu_sangsang_jh/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "b-1",
+      "origin": "brand",
+      "category": "subscription",
+      "title": "네이버플러스 스튜던트 3개월 무료",
+      "summary": "이후 월 4,900원 · 체험한 적 있으면 2개월",
+      "emoji": "N",
+      "provider": "네이버 스튜던트",
+      "receive_at": "네이버 › 네이버플러스 스튜던트",
+      "audience": "대학(원)생 · 학생 인증",
+      "student_scope": "student_only",
+      "always": true,
+      "link_url": "https://www.naver.com/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "b-2",
+      "origin": "brand",
+      "category": "cafe",
+      "title": "스타벅스 Campus Buddy",
+      "summary": "매주 음료 30%·1+1 쿠폰, 매월 푸드 20%",
+      "description": "톡학생증으로 인증하면 한 달에 최대 9장. 매주 음료 30% 할인·1+1 쿠폰, 매월 푸드 20% 쿠폰이 나와요.",
+      "emoji": "☕",
+      "provider": "톡학생증",
+      "receive_at": "카카오 톡학생증 › 혜택",
+      "audience": "대학(원)생 · 카카오 톡학생증 인증",
+      "student_scope": "student_only",
+      "always": true,
+      "good_now": true,
+      "link_url": "https://www.starbucks.co.kr/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "b-3",
+      "origin": "brand",
+      "category": "food",
+      "title": "카카오페이 굿딜 학생 할인",
+      "summary": "쉐이크쉑 25% · 이디야 10% · CU 6%",
+      "emoji": "🍔",
+      "provider": "톡학생증",
+      "receive_at": "카카오페이 › 굿딜",
+      "audience": "대학(원)생 · 카카오 톡학생증 인증",
+      "student_scope": "student_only",
+      "apply_until": "2026-12-31",
+      "good_now": true,
+      "link_url": "https://www.kakaopay.com/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "b-4",
+      "origin": "brand",
+      "category": "play",
+      "title": "롯데시네마 영화 최대 5천 원 할인",
+      "summary": "콤보 3천 원 할인 · 네이버 멤버십 회원",
+      "emoji": "🎬",
+      "provider": "네이버 멤버십",
+      "receive_at": "네이버플러스 멤버십 › 혜택",
+      "audience": "네이버플러스 멤버십 회원 (학생 아니어도 돼요)",
+      "student_scope": "student_ok",
+      "apply_until": "2026-12-31",
+      "link_url": "https://www.lottecinema.co.kr/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "b-5",
+      "origin": "brand",
+      "category": "life",
+      "title": "지그재그 최대 50% 랜덤 쿠폰",
+      "summary": "톡학생증 인증하면 바로 지급",
+      "emoji": "👕",
+      "provider": "톡학생증",
+      "receive_at": "카카오 톡학생증 › 혜택",
+      "audience": "대학(원)생 · 카카오 톡학생증 인증",
+      "student_scope": "student_only",
+      "always": true,
+      "link_url": "https://zigzag.kr/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "b-6",
+      "origin": "brand",
+      "category": "cafe",
+      "title": "배스킨라빈스 BR 캠퍼스 클럽",
+      "summary": "매주 월요일 쿠폰",
+      "emoji": "🍨",
+      "provider": "톡학생증",
+      "receive_at": "카카오 톡학생증 › 혜택",
+      "audience": "대학(원)생 · 카카오 톡학생증 인증",
+      "student_scope": "student_only",
+      "always": true,
+      "link_url": "https://www.baskinrobbins.co.kr/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "p-1",
+      "origin": "public",
+      "category": "youth",
+      "title": "AI 활용 청년 기술창업 지원",
+      "summary": "11.16 ~ 12.17 접수",
+      "emoji": "🚀",
+      "provider": "대구시",
+      "audience": "대구 거주 청년",
+      "apply_from": "2026-11-16",
+      "apply_until": "2026-12-17",
+      "link_url": "https://www.gov.kr/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "p-2",
+      "origin": "public",
+      "category": "youth",
+      "title": "청년문화예술패스 포인트",
+      "summary": "12.31에 남은 포인트가 사라져요",
+      "emoji": "🎟️",
+      "provider": "문화체육관광부",
+      "audience": "만 19~20세 청년",
+      "apply_until": "2026-12-31",
+      "link_url": "https://www.gov.kr/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "p-3",
+      "origin": "public",
+      "category": "youth",
+      "title": "대구청년마음건강센터",
+      "summary": "청년 심리 상담 · 무료",
+      "emoji": "🌱",
+      "provider": "대구시",
+      "audience": "대구 거주 청년",
+      "always": true,
+      "link_url": "https://www.gov.kr/",
+      "checked_at": "2026-12-09"
+    },
+    {
+      "id": "p-4",
+      "origin": "public",
+      "category": "youth",
+      "title": "대구 청년 학자금 대출 이자 지원",
+      "summary": "학자금 대출 이자를 지원해요",
+      "emoji": "🎓",
+      "provider": "대구시",
+      "audience": "대구 거주 대학생 · 청년",
+      "apply_from": "2026-03-02",
+      "apply_until": "2026-04-30",
+      "next_round_notice": "2026년 접수는 끝났어요 · 다음 접수 때 알려 드려요",
+      "link_url": "https://www.gov.kr/",
+      "checked_at": "2026-12-09"
+    }
+  ]
+}
