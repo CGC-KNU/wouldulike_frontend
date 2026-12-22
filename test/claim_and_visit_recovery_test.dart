@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:new1/affiliate_benefits_screen.dart';
 import 'package:new1/coupon/limited_coupon_pick_sheet.dart';
 import 'package:new1/services/affiliate_service.dart';
+import 'package:new1/services/api_client.dart';
 import 'package:new1/services/app_session.dart';
 import 'package:new1/services/coupon_service.dart';
 import 'package:new1/services/mileage_service.dart';
@@ -139,6 +140,8 @@ void main() {
     expect(find.text('이미 참여한\n설문이에요'), findsOneWidget);
     expect(posts('/api/surveys/review/complete/'), 1);
     await tester.pumpWidget(const SizedBox());
+    // 화면은 15초에 그만 기다렸지만 ApiClient 쓰기 제한(20초) 타이머가 남아 있다 — 끝까지 흘린다.
+    await tester.pump(ApiClient.writeTimeout);
   });
 
   testWidgets('쿠폰 선택 전 이탈은 제출하지 않고 설문을 닫는다', (tester) async {
@@ -211,6 +214,7 @@ void main() {
     expect(outcome?.alreadyClaimed, isTrue);
     expect(posts(path), 1);
     await tester.pumpWidget(const SizedBox());
+    await tester.pump(ApiClient.writeTimeout); // 남은 쓰기 제한 타이머(위와 같은 이유)
   });
 
   test('기간이 다르거나 사라진 한정쿠폰은 수령 완료로 추정하지 않는다', () async {
@@ -255,17 +259,17 @@ void main() {
       onRewardCouponsIssued: (_) {},
     ))));
     await tester.pumpAndSettle();
-    expect(find.text('방문 적립 정보를 불러오지 못했어요.'), findsOneWidget);
+    expect(find.text('방문 적립 정보를 불러오지 못했어요'), findsOneWidget);
     FakeBackend.routes['/api/mileage/visit/'] = (_) => {
           'available': true,
           'points': 100,
           'balance': 500,
           'credited_today': false,
         };
-    await tester.ensureVisible(find.text('다시 시도').last);
-    await tester.tap(find.text('다시 시도').last);
+    await tester.ensureVisible(find.text('↻ 다시 시도').last);
+    await tester.tap(find.text('↻ 다시 시도').last);
     await tester.pumpAndSettle();
-    expect(find.text('방문 적립 정보를 불러오지 못했어요.'), findsNothing);
+    expect(find.text('방문 적립 정보를 불러오지 못했어요'), findsNothing);
     expect(find.text('적립하기'), findsOneWidget);
     expect(
         FakeBackend.log.where((s) => s.startsWith('GET /api/mileage/visit/')),
@@ -292,7 +296,7 @@ void main() {
       onRewardCouponsIssued: (_) {},
     ))));
     await tester.pumpAndSettle();
-    expect(find.text('방문 적립 정보를 불러오지 못했어요.'), findsNothing);
+    expect(find.text('방문 적립 정보를 불러오지 못했어요'), findsNothing);
     expect(find.text('적립하기'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });

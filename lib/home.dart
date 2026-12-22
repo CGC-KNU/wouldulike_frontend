@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:new1/coupon/visit_feedback_sheet.dart';
 import 'package:new1/widgets/wouldulike_wordmark.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1175,9 +1176,8 @@ class _HomeContentState extends State<HomeContent> {
               .where((element) => element.code != coupon.code)
               .toList();
         });
-        if (outcome.stampError != null) {
-          _showHomeSnack(
-              '쿠폰은 사용됐어요. 스탬프는 적립하지 못했어요. ${outcome.stampError}');
+        if (outcome.stampFailureText != null) {
+          _showHomeSnack(outcome.stampFailureText!);
         } else if (outcome.stampResult != null) {
           final added = outcome.stampResult!.added > 0
               ? outcome.stampResult!.added
@@ -1194,6 +1194,15 @@ class _HomeContentState extends State<HomeContent> {
             if (mounted) _loadAffiliateCoupons();
           },
         );
+        if (!mounted) return;
+        final rewarded = await maybeAskVisitFeedback(
+          context,
+          restaurantId: outcome.restaurantId,
+          restaurantName: outcome.restaurantName,
+          trigger: 'coupon',
+          couponCode: coupon.code,
+        );
+        if (rewarded && mounted) _loadAffiliateCoupons();
       }
     } finally {
       if (mounted && _processingHomeCouponCode == coupon.code) {

@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:new1/errors/read_retry.dart';
 import 'package:new1/affiliate_benefits_screen.dart';
 import 'package:new1/coupon/limited_coupon_pick_sheet.dart';
 import 'package:new1/coupon/qr_entry_sheet.dart';
@@ -165,9 +166,9 @@ Future<void> shoot(
   }
   debugPrint('[castor] $id → ${file.path}');
 
-  // 남은 타이머를 비우고 트리를 내린다.
+  // 남은 타이머를 비우고 트리를 내린다. 멈춘 읽기 요청은 ReadRetry 가 30초 안에 포기하므로 그보다 길게.
   await tester.pumpWidget(const SizedBox.shrink());
-  await tester.pump(const Duration(seconds: 20));
+  await tester.pump(ReadRetry.budget + const Duration(seconds: 5));
 }
 
 /// 화면 하나가 실패해도 나머지 캡처는 계속한다. 실패는 마지막에 모아 알린다.

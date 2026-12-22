@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../errors/read_retry.dart';
+import '../errors/session_expiry.dart';
 import '../utils/jwt_helper.dart';
 import 'app_session.dart';
 
@@ -31,6 +33,10 @@ class ApiNetworkException implements Exception {
 
   final Object cause;
 
+  /// 응답을 기다리다 시간이 다 됐다. 쓰기 요청이면 서버에서 처리됐는지 모른다 —
+  /// 같은 요청을 그냥 다시 보내지 말고 상태를 다시 읽어 확인한다.
+  bool get isTimeout => cause is TimeoutException;
+
   @override
   String toString() => 'ApiNetworkException($cause)';
 }
@@ -50,13 +56,23 @@ class ApiClient {
   static const String baseUrl = isLab ? _labBaseUrl : _prodBaseUrl;
 
   static final http.Client _http = http.Client();
+
+  /// 쓰기(POST · PATCH · PUT · DELETE) 한 번을 기다리는 최대 시간. 이보다 늦으면
+  /// [ApiNetworkException] (isTimeout) 을 던진다. 없으면 서버가 멈췄을 때 로딩이 끝나지 않는다(1211).
+  /// 쓰기는 두 번 처리될 수 있어 읽기(ReadRetry)처럼 알아서 다시 보내지 않는다.
+  static const Duration writeTimeout = Duration(seconds: 20);
   static Completer<bool>? _refreshCompleter;
 
   /// Only the canonical owner BFF receives the existing app JWT. No redirects.
   static Future<http.Response> ownerRequest(Uri uri,
       {String method = 'GET',
       Map<String, dynamic>? body,
+      Map<String, String> extraHeaders = const {},
       http.Client? transport}) async {
+    if (extraHeaders.keys.any((key) =>
+        !{'idempotency-key', 'x-request-id'}.contains(key.toLowerCase()))) {
+      throw ArgumentError('Unsupported owner request header');
+    }
     if (isLab) {
       throw StateError('LAB 환경에서는 파트너 서비스를 사용할 수 없습니다.');
     }
@@ -78,7 +94,8 @@ class ApiClient {
       }
       final req = http.Request(method, uri)
         ..followRedirects = false
-        ..headers.addAll(headers);
+        ..headers.addAll(headers)
+        ..headers.addAll(extraHeaders);
       if (body != null) req.body = jsonEncode(body);
       final result =
           await http.Response.fromStream(await (transport ?? _http).send(req))
@@ -178,7 +195,8 @@ class ApiClient {
       final requestHeaders =
           await _headers(authenticated: authenticated, extra: headers);
       try {
-        return await _http.get(uri, headers: requestHeaders);
+        // 읽기만 — 서버가 깨는 동안(502~504 · 시간 초과) 30초까지 다시 해 본다(1210)
+        return await ReadRetry.run(() => _http.get(uri, headers: requestHeaders));
       } catch (e) {
         throw ApiNetworkException(e);
       }
@@ -205,7 +223,8 @@ class ApiClient {
       final requestHeaders =
           await _headers(authenticated: authenticated, extra: headers);
       try {
-        return await _http.get(uri, headers: requestHeaders);
+        // 읽기만 — 서버가 깨는 동안(502~504 · 시간 초과) 30초까지 다시 해 본다(1210)
+        return await ReadRetry.run(() => _http.get(uri, headers: requestHeaders));
       } catch (e) {
         throw ApiNetworkException(e);
       }
@@ -230,7 +249,9 @@ class ApiClient {
       final requestHeaders =
           await _headers(authenticated: authenticated, extra: headers);
       try {
-        return await _http.post(uri, headers: requestHeaders, body: payload);
+        return await _http
+            .post(uri, headers: requestHeaders, body: payload)
+            .timeout(writeTimeout);
       } catch (e) {
         throw ApiNetworkException(e);
       }
@@ -258,7 +279,9 @@ class ApiClient {
       final requestHeaders =
           await _headers(authenticated: authenticated, extra: headers);
       try {
-        return await _http.post(uri, headers: requestHeaders, body: payload);
+        return await _http
+            .post(uri, headers: requestHeaders, body: payload)
+            .timeout(writeTimeout);
       } catch (e) {
         throw ApiNetworkException(e);
       }
@@ -283,7 +306,9 @@ class ApiClient {
       final requestHeaders =
           await _headers(authenticated: authenticated, extra: headers);
       try {
-        return await _http.patch(uri, headers: requestHeaders, body: payload);
+        return await _http
+            .patch(uri, headers: requestHeaders, body: payload)
+            .timeout(writeTimeout);
       } catch (e) {
         throw ApiNetworkException(e);
       }
@@ -310,7 +335,9 @@ class ApiClient {
       final requestHeaders =
           await _headers(authenticated: authenticated, extra: headers);
       try {
-        return await _http.put(uri, headers: requestHeaders, body: payload);
+        return await _http
+            .put(uri, headers: requestHeaders, body: payload)
+            .timeout(writeTimeout);
       } catch (e) {
         throw ApiNetworkException(e);
       }
@@ -335,7 +362,9 @@ class ApiClient {
       final requestHeaders =
           await _headers(authenticated: authenticated, extra: headers);
       try {
-        return await _http.delete(uri, headers: requestHeaders);
+        return await _http
+            .delete(uri, headers: requestHeaders)
+            .timeout(writeTimeout);
       } catch (e) {
         throw ApiNetworkException(e);
       }
@@ -398,7 +427,7 @@ class ApiClient {
         }
         // ApiAuthException이 발생한 경우 (토큰이 없는 경우)
         if (retryCount >= maxRetries) {
-          await _invalidateSession(expectedRevision: sessionRevision);
+          await _expireSession(sessionRevision);
           rethrow;
         }
         // 토큰 갱신 시도
@@ -408,12 +437,12 @@ class ApiClient {
           final refreshToken = prefs.getString('jwt_refresh_token');
           // refresh token이 만료된 경우에만 로그아웃
           if (refreshToken == null || refreshToken.isEmpty) {
-            await _invalidateSession(expectedRevision: sessionRevision);
+            await _expireSession(sessionRevision);
             rethrow;
           }
           final isRefreshExpired = await JwtHelper.isRefreshTokenExpired();
           if (isRefreshExpired) {
-            await _invalidateSession(expectedRevision: sessionRevision);
+            await _expireSession(sessionRevision);
             rethrow;
           }
         }
@@ -428,12 +457,12 @@ class ApiClient {
           final refreshToken = prefs.getString('jwt_refresh_token');
           // refresh token이 만료되었는지 확인 (서버 제공 만료 시간 우선 사용)
           if (refreshToken == null || refreshToken.isEmpty) {
-            await _invalidateSession(expectedRevision: sessionRevision);
+            await _expireSession(sessionRevision);
             throw const ApiAuthException('세션이 만료되었어요. 다시 로그인해 주세요.');
           }
           final isRefreshExpired = await JwtHelper.isRefreshTokenExpired();
           if (isRefreshExpired) {
-            await _invalidateSession(expectedRevision: sessionRevision);
+            await _expireSession(sessionRevision);
             throw const ApiAuthException('세션이 만료되었어요. 다시 로그인해 주세요.');
           }
           // refresh token이 유효한데도 401이면 서버 문제일 수 있음
@@ -447,12 +476,12 @@ class ApiClient {
           final refreshToken = prefs.getString('jwt_refresh_token');
           // refresh token이 만료되었는지 확인 (서버 제공 만료 시간 우선 사용)
           if (refreshToken == null || refreshToken.isEmpty) {
-            await _invalidateSession(expectedRevision: sessionRevision);
+            await _expireSession(sessionRevision);
             throw const ApiAuthException('세션이 만료되었어요. 다시 로그인해 주세요.');
           }
           final isRefreshExpired = await JwtHelper.isRefreshTokenExpired();
           if (isRefreshExpired) {
-            await _invalidateSession(expectedRevision: sessionRevision);
+            await _expireSession(sessionRevision);
             throw const ApiAuthException('세션이 만료되었어요. 다시 로그인해 주세요.');
           }
           // 네트워크 문제일 수 있으므로 잠시 대기 후 재시도
@@ -621,6 +650,13 @@ class ApiClient {
     } catch (_) {
       return false;
     }
+  }
+
+  /// 요청 중에 로그인이 풀렸다 — 저장된 토큰을 지우고 앱 맨 위에 알린다(창 하나, 1210).
+  static Future<void> _expireSession(int sessionRevision) async {
+    if (sessionRevision != AppSession.revision.value) return;
+    await _invalidateSession(expectedRevision: sessionRevision);
+    SessionExpiry.notify();
   }
 
   static Future<void> _invalidateSession(

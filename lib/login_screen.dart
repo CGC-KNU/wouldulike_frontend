@@ -16,6 +16,8 @@ import 'services/coupon_service.dart';
 import 'benefit_hub/benefit_hub_source.dart';
 import 'benefit_hub/guest_main_screen.dart';
 import 'utils/analytics_logger.dart';
+import 'errors/app_error.dart';
+import 'errors/error_views.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -214,6 +216,11 @@ class _LoginScreenState extends State<LoginScreen> {
         }
         await OnboardingPrefs.pullFromServer();
         Navigator.of(context).pop(coupons ?? true);
+      } else if (redirect == 'session_expired') {
+        // 로그인 풀림 창에서 온 경우(1210): 보던 화면으로 돌아간다
+        await OnboardingPrefs.pullFromServer();
+        if (!mounted) return;
+        Navigator.of(context).pop(true);
       } else {
         // 일반 진입(앱 시작 등) 또는 재로그인: 스택을 비우고 메인 화면으로 이동
         await OnboardingPrefs.pullFromServer();
@@ -223,14 +230,11 @@ class _LoginScreenState extends State<LoginScreen> {
       _logLoginCompleted(authParams, 'error');
       if (!mounted) return;
       setState(() => _isLoggingIn = false);
-      final msg = e is ReloginRequiredException
-          ? '세션이 만료되어 다시 로그인이 필요해요.'
-          : e.toString().contains('Auth server')
-              ? '서버 로그인 오류가 발생했어요. 잠시 후 다시 시도해 주세요.'
-              : '카카오 로그인 실패: $e';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(msg)),
-      );
+      // 화면에는 예외 내용을 쓰지 않는다 — 원인은 GA4 app_error 로(1210)
+      showErrorSnack(context, e,
+          screen: 'auth.login',
+          subject: '카카오 로그인을 하지 못했어요',
+          text: e is ReloginRequiredException ? '세션이 만료되어 다시 로그인이 필요해요.' : null);
       debugPrint('[Kakao] login error: $e');
     }
   }
@@ -297,6 +301,10 @@ class _LoginScreenState extends State<LoginScreen> {
         } catch (_) {}
         await OnboardingPrefs.pullFromServer();
         Navigator.of(context).pop(coupons ?? true);
+      } else if (redirect == 'session_expired') {
+        await OnboardingPrefs.pullFromServer();
+        if (!mounted) return;
+        Navigator.of(context).pop(true);
       } else {
         await OnboardingPrefs.pullFromServer();
         Navigator.pushNamedAndRemoveUntil(context, '/main', (route) => false);
@@ -305,9 +313,8 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       setState(() => _isLoggingIn = false);
       if (e.code == AuthorizationErrorCode.canceled) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Apple 로그인 실패: ${e.message}')),
-      );
+      showErrorSnack(context, const AppError(AppErrorKind.server),
+          screen: 'auth.login', subject: 'Apple 로그인을 하지 못했어요');
     } on ReloginRequiredException {
       if (!mounted) return;
       setState(() => _isLoggingIn = false);
@@ -317,9 +324,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoggingIn = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Apple 로그인 실패: $e')),
-      );
+      showErrorSnack(context, e, screen: 'auth.login', subject: 'Apple 로그인을 하지 못했어요');
       debugPrint('[Apple] login error: $e');
     }
   }

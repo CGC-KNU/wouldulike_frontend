@@ -21,16 +21,32 @@ class CouponRedeemOutcome {
     this.stampCount = 1,
     this.stampResult,
     this.stampError,
+    this.stampResultUnknown = false,
     this.bonusCoupon,
+    this.restaurantName,
   });
 
   final bool redeemed;
   final int restaurantId;
+
+  /// 쓴 매장 이름 (매장을 고르고 쓴 경우 고른 매장). 한 줄 만족도 제목에 쓴다.
+  final String? restaurantName;
   final bool addStampRequested;
   final int stampCount;
   final StampActionResult? stampResult;
   final String? stampError;
+
+  /// 스탬프 요청이 시간 초과 — 적립됐는지 모른다(1211).
+  final bool stampResultUnknown;
   final UserCoupon? bonusCoupon;
+
+  /// 쿠폰은 쓰였는데 스탬프가 안 됐을 때 화면 문장. 결과를 모르면 「적립하지 못했어요」라고 하지 않는다.
+  String? get stampFailureText {
+    final error = stampError;
+    if (error == null) return null;
+    if (stampResultUnknown) return '쿠폰은 사용됐어요. $error';
+    return '쿠폰은 사용됐어요. 스탬프는 적립하지 못했어요.\n$error';
+  }
 }
 
 /// 쿠폰 사용 확인 + (기본 선택) 스탬프 동시 적립.
@@ -295,6 +311,7 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
 
     StampActionResult? stampResult;
     String? stampError;
+    var stampResultUnknown = false;
     if (_addStamp) {
       final stamp = await CouponService.addStamp(
         restaurantId: targetId,
@@ -315,6 +332,7 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
         );
       } else {
         stampError = stamp.errorMessage ?? '스탬프를 적립하지 못했어요.';
+        stampResultUnknown = stamp.resultUnknown;
       }
     }
 
@@ -327,7 +345,9 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
         stampCount: _stampCount,
         stampResult: stampResult,
         stampError: stampError,
+        stampResultUnknown: stampResultUnknown,
         bonusCoupon: redeem.result?.bonusCoupon,
+        restaurantName: _storeName,
       ),
     );
   }
@@ -345,6 +365,7 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
         stampResult: stampResult,
         stampError: stampError,
         bonusCoupon: _doneBonusCoupon,
+        restaurantName: _storeName,
       );
 
   /// "괜찮아요" / 닫기. 쿠폰은 이미 사용됐으므로 취소(null)가 아니라 사용 결과를 돌려준다.

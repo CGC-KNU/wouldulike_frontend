@@ -145,7 +145,9 @@ class PartnerPanel extends StatelessWidget {
                 color: Color(0x0A101828), offset: Offset(0, 1), blurRadius: 2)
           ],
         ),
-        child: child,
+        // 안쪽 ListTile · InkWell 이 누름 효과를 이 패널 위에 그리게 한다.
+        // 없으면 바깥 Material 에 그려져 패널 색에 가려진다(Flutter 3.4x 부터 디버그 경고).
+        child: Material(type: MaterialType.transparency, child: child),
       );
 }
 

@@ -59,6 +59,11 @@ enum DeepLinkScreen {
 
   /// 앱 내 설문 (wouldulike://survey/<code>)
   survey,
+
+  /// 쿠폰 코드 받기 (wouldulike://code/<쿠폰 코드>) — 코드가 채워진 「코드 입력」 창
+  couponCode,
+  partnerNotice,
+  partnerInquiry,
 }
 
 /// 브릿지·커스텀 스킴이 가리키는 화면.
@@ -70,6 +75,8 @@ class DeepLinkTarget {
     this.campaignCode,
     this.surveyCode,
     this.entry,
+    this.communicationId,
+    this.couponCode,
   });
 
   final DeepLinkScreen screen;
@@ -86,6 +93,10 @@ class DeepLinkTarget {
 
   /// 설문 들어온 길(GA4 survey_view.entry) — 알림 탭이면 push.
   final String? entry;
+  final String? communicationId;
+
+  /// 「코드 입력」 창에 채울 쿠폰 코드(대문자). 스토리·QR 링크로 들어온다.
+  final String? couponCode;
 
   /// 하단 탭 번호 ([AppTab]). 지도 홈(가운데)은 식당·내 지갑을 시트 탭으로 나눠 담는다.
   int get tabIndex {
@@ -100,6 +111,7 @@ class DeepLinkTarget {
       case DeepLinkScreen.restaurantDetail:
       case DeepLinkScreen.wallet:
       case DeepLinkScreen.shop:
+      case DeepLinkScreen.couponCode:
       case DeepLinkScreen.raffleEntries:
       case DeepLinkScreen.raffleWinners:
       case DeepLinkScreen.raffleTerms:
@@ -108,6 +120,8 @@ class DeepLinkTarget {
       case DeepLinkScreen.favorites:
       case DeepLinkScreen.profile:
       case DeepLinkScreen.login:
+      case DeepLinkScreen.partnerNotice:
+      case DeepLinkScreen.partnerInquiry:
         return AppTab.my;
     }
   }
@@ -142,6 +156,9 @@ class DeepLinkTarget {
       case DeepLinkScreen.profile:
       case DeepLinkScreen.login:
       case DeepLinkScreen.survey:
+      case DeepLinkScreen.couponCode:
+      case DeepLinkScreen.partnerNotice:
+      case DeepLinkScreen.partnerInquiry:
         return true;
       case DeepLinkScreen.home:
       case DeepLinkScreen.restaurants:
@@ -205,6 +222,26 @@ DeepLinkTarget? resolveWouldUlikeDeepLink(Uri uri) {
           ? uri.pathSegments.sublist(1).where((s) => s.isNotEmpty).toList()
           : const <String>[]);
 
+  if (dest == 'partner') {
+    final rid = int.tryParse(uri.queryParameters['restaurant_id'] ?? '');
+    if (uri.userInfo.isNotEmpty ||
+        (rest.length != 2 && !(rest.length == 1 && rest[0] == 'notices')) ||
+        !{'notices', 'inquiries'}.contains(rest[0]) ||
+        rid == null ||
+        rid <= 0 ||
+        rid > 9007199254740991 ||
+        (rest.length == 2 &&
+            !RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+                .hasMatch(rest[1].toLowerCase()))) {
+      return null;
+    }
+    return DeepLinkTarget(
+        screen: rest[0] == 'notices'
+            ? DeepLinkScreen.partnerNotice
+            : DeepLinkScreen.partnerInquiry,
+        restaurantId: rid,
+        communicationId: rest.length == 2 ? rest[1].toLowerCase() : null);
+  }
   return _resolveDestination(dest, rest);
 }
 
@@ -278,6 +315,14 @@ DeepLinkTarget? _resolveDestination(String dest, List<String> rest) {
       return DeepLinkTarget(
         screen: DeepLinkScreen.survey,
         surveyCode: surveyCode.isEmpty ? null : surveyCode,
+      );
+    case 'code':
+      // 쿠폰 코드는 서버가 대소문자 없이 받는다. 주소에 들어오는 값이라 영문·숫자만 받는다.
+      final couponCode = rest.isNotEmpty ? rest.first.trim().toUpperCase() : '';
+      if (!RegExp(r'^[A-Z0-9_-]{1,40}$').hasMatch(couponCode)) return null;
+      return DeepLinkTarget(
+        screen: DeepLinkScreen.couponCode,
+        couponCode: couponCode,
       );
     case 'mission':
     case 'missions':
@@ -433,6 +478,10 @@ Uri _customSchemeFromBridgeQuery(Map<String, String> params) {
       return id.isEmpty
           ? Uri.parse('wouldulike://survey')
           : Uri.parse('wouldulike://survey/$id');
+    case 'code':
+      return id.isEmpty
+          ? Uri.parse('wouldulike://')
+          : Uri.parse('wouldulike://code/${Uri.encodeComponent(id)}');
     case 'mission':
     case 'missions':
     case 'welcome':

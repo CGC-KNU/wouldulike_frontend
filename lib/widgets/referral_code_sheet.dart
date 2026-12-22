@@ -35,9 +35,16 @@ class ReferralSheetResult {
   final LimitedCouponOffer? selectOffer;
 }
 
+/// [initialCode] 가 있으면 그 코드를 채운 채로 연다(링크·QR 쿠폰 코드).
+/// [autoSubmit] 이면 열자마자 받기까지 한다 — 링크·QR 은 「바로 발급」(1216 결정).
+/// 받기에 실패하면(없는 코드·마감 등) 창이 코드와 이유를 보여 준 채 남는다.
+/// [claimSource] 는 GA4 coupon_claim 의 source — 손으로 넣으면 referral_code_sheet, 링크·QR 이면 code_link.
 Future<ReferralSheetResult?> presentReferralCodeSheet(
-  BuildContext context,
-) async {
+  BuildContext context, {
+  String? initialCode,
+  bool autoSubmit = false,
+  String claimSource = 'referral_code_sheet',
+}) async {
   final result = await showModalBottomSheet<ReferralSheetResult>(
     context: context,
     isScrollControlled: true,
@@ -45,7 +52,11 @@ Future<ReferralSheetResult?> presentReferralCodeSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (_) => const ReferralCodeSheet(),
+    builder: (_) => ReferralCodeSheet(
+      initialCode: initialCode,
+      autoSubmit: autoSubmit,
+      claimSource: claimSource,
+    ),
   );
   if (!context.mounted || result == null) return result;
 
@@ -108,16 +119,38 @@ Future<ReferralSheetResult?> presentReferralCodeSheet(
 }
 
 class ReferralCodeSheet extends StatefulWidget {
-  const ReferralCodeSheet({super.key});
+  const ReferralCodeSheet({
+    super.key,
+    this.initialCode,
+    this.autoSubmit = false,
+    this.claimSource = 'referral_code_sheet',
+  });
+
+  final String? initialCode;
+  final bool autoSubmit;
+  final String claimSource;
 
   @override
   State<ReferralCodeSheet> createState() => ReferralCodeSheetState();
 }
 
 class ReferralCodeSheetState extends State<ReferralCodeSheet> {
-  final TextEditingController _controller = TextEditingController();
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initialCode?.trim() ?? '');
   bool _isSubmitting = false;
   String? _inputError;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoSubmit && _controller.text.trim().isNotEmpty) {
+      // 첫 화면이 그려진 뒤 받는다 — 받는 동안 창에 코드와 진행 표시가 보인다.
+      _isSubmitting = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _submit();
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -178,7 +211,7 @@ class ReferralCodeSheetState extends State<ReferralCodeSheet> {
             // 추천코드 쿠폰은 식당이 정해져 있지 않을 수 있다 — 없으면 뺀다.
             if (coupon?.restaurantId != null)
               AnalyticsEvents.paramRestaurantId: coupon!.restaurantId,
-            AnalyticsEvents.paramSource: 'referral_code_sheet',
+            AnalyticsEvents.paramSource: widget.claimSource,
           },
         );
       }
@@ -221,10 +254,10 @@ class ReferralCodeSheetState extends State<ReferralCodeSheet> {
       setState(() {
         _inputError = _inputErrorMessage(e.statusCode, e.body);
       });
-    } on ApiNetworkException catch (e) {
+    } on ApiNetworkException {
       if (!mounted) return;
       setState(() {
-        _inputError = '네트워크 오류: $e';
+        _inputError = '인터넷 연결을 확인하고 다시 시도해 주세요.';
       });
     } catch (_) {
       if (!mounted) return;

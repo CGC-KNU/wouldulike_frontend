@@ -31,6 +31,8 @@ class ScreenIds {
   static const String walletMileage = 'wallet.mileage';
   static const String my = 'my';
   static const String sheetCouponArrived = 'sheet.coupon_arrived';
+  /// 쿠폰·스탬프 직후 한 줄 만족도 (1214)
+  static const String sheetVisitFeedback = 'sheet.visit_feedback';
 
   // 10/12 — Castor 화면 지도의 나머지 ID. 라우트로 열리지 않는 화면(진입 분기·온보딩)은 initState 에서 logScreen 으로 남긴다.
   static const String appEntry = 'app.entry';
