@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'benefit_hub_api_source.dart';
 import 'hub_benefit.dart';
 
 /// 혜택 탭을 켤지. **준비 단계라 빌드 옵션으로만 켠다** — `--dart-define=BENEFIT_TAB=true`.
@@ -13,20 +14,22 @@ import 'hub_benefit.dart';
 abstract final class BenefitTab {
   static const bool enabled = bool.fromEnvironment('BENEFIT_TAB');
 
-  /// 하단 바 · 화면 제목. 이름은 12/11 결정 대기(후보 「혜택」 · 「뉴스」).
-  static const String label = '혜택';
+  /// 하단 바 · 화면 제목 — 「다모아」(허브 12/22 확정).
+  static const String label = '다모아';
+
+  /// 허브 대신 12/09 샘플을 쓴다 — `--dart-define=BENEFIT_HUB_SAMPLE=true`. 화면만 볼 때.
+  static const bool useSample = bool.fromEnvironment('BENEFIT_HUB_SAMPLE');
 }
 
-/// 혜택 탭 데이터 창구. 지금은 샘플, 허브 앱용 API 가 생기면 API 를 읽는 구현을 만들어 갈아 끼운다.
+/// 「다모아」 데이터 창구. 기본은 허브 앱용 API([HubApiSource]), 샘플 빌드만 [SampleBenefitHubSource].
 ///
-/// 앱이 허브에 바라는 요청 모양: `GET /api/hub/app/items/?campus=경북대&college=공과대학`
-/// → `{items: [...], terms: [...], academic: {학교: {events: [...], source}}, colleges: {...}, synced_at}`
-/// (모양은 [BenefitHubFeed.fromJson]). 학사력(academic)은 허브 수집 대상에 아직 없다 — 학교 공지를
-/// 사람이 옮겨 적거나 허브에 학사력 칸을 새로 둬야 한다.
+/// [load] 는 던지지 않는다 — 못 받으면 저장해 둔 목록([BenefitHubFeed.fromCache]),
+/// 그것도 없으면 [BenefitHubFeed.failedEmpty].
 abstract class BenefitHubSource {
   Future<BenefitHubFeed> load({String? campus});
 
-  static BenefitHubSource instance = SampleBenefitHubSource();
+  static BenefitHubSource instance =
+      BenefitTab.useSample ? SampleBenefitHubSource() : HubApiSource();
 }
 
 class SampleBenefitHubSource implements BenefitHubSource {
