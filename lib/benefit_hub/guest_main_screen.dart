@@ -15,6 +15,7 @@ import '../widgets/wouldulike_wordmark.dart';
 import 'benefit_hub_sections.dart';
 import 'benefit_hub_source.dart';
 import 'benefit_widgets.dart';
+import 'damoa_widgets.dart';
 import 'hub_benefit.dart';
 
 /// 로그인 전 둘러보기(BENEFIT_TAB 빌드에서만). 로그인 화면 「지금은 괜찮아요」로 들어온다.
@@ -145,6 +146,7 @@ class _GuestBenefitViewState extends State<GuestBenefitView> {
   List<AffiliateRestaurantSummary> _partners = const [];
   String? _campus;
   String? _pickedName;
+  bool _loading = true;
 
   DateTime get _now => widget.now ?? DateTime.now();
 
@@ -179,11 +181,12 @@ class _GuestBenefitViewState extends State<GuestBenefitView> {
       _partners = partners;
       _campus = campus;
       _feed = feed;
+      _loading = false;
     });
   }
 
   Widget _preview() {
-    final term = _feed.termFor(_campus, _now);
+    final band = _feed.academicBand(_campus, _now);
     // 로그인한 혜택 탭(HomeContent)과 같은 좌우 여백.
     final side = MediaQuery.of(context).size.width * 0.04;
     return Padding(
@@ -192,16 +195,17 @@ class _GuestBenefitViewState extends State<GuestBenefitView> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (term != null)
+          if (band != null)
             Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: TermBandView(band: term, now: _now),
+              padding: const EdgeInsets.only(bottom: 12),
+              child: DamoaAcademicBand(event: band, now: _now),
             ),
           BenefitHubSections(
             feed: _feed,
             campus: _campus,
             college: null,
             now: _now,
+            loading: _loading,
             onPickCollege: () {},
             wouldulikeSection: const SizedBox.shrink(),
             partners: PartnerBenefitInfo(

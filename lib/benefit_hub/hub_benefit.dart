@@ -388,9 +388,11 @@ class HubBenefit {
   }
 
   /// 대학생 배지 — 학생 전용일 때만. 학교가 있으면 「경북대 한정」, 없으면 「대학생 전용」.
+  /// 단과대 학생회 제휴는 「공과대학 한정」(목업 1220).
   String? get studentBadge {
     if (studentScope != StudentScope.studentOnly) return null;
-    return campus == null ? '대학생 전용' : '$campus 한정';
+    final where = college ?? campus;
+    return where == null ? '대학생 전용' : '$where 한정';
   }
 
   /// 「7,400원 → 4,900원」 — 두 값이 다 있을 때만.

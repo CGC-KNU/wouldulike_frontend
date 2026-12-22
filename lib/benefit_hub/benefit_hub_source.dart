@@ -83,20 +83,3 @@ abstract final class BenefitProfile {
     await prefs.setBool(_askedKey, true);
   }
 }
-
-/// 외부 혜택 저장(목업 ② 하트). 찜과 같은 모양, 기기에만 둔다.
-abstract final class BenefitSaves {
-  static const _key = 'benefit_saved_ids';
-
-  static Future<Set<String>> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    return (prefs.getStringList(_key) ?? const <String>[]).toSet();
-  }
-
-  static Future<void> set(String id, bool saved) async {
-    final prefs = await SharedPreferences.getInstance();
-    final ids = (prefs.getStringList(_key) ?? const <String>[]).toSet();
-    saved ? ids.add(id) : ids.remove(id);
-    await prefs.setStringList(_key, ids.toList());
-  }
-}

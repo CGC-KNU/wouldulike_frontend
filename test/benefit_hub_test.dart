@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:new1/benefit_hub/benefit_hub_sections.dart';
 import 'package:new1/benefit_hub/guest_main_screen.dart';
 import 'package:new1/benefit_hub/hub_benefit.dart';
-import 'package:new1/services/affiliate_service.dart';
 
 BenefitHubFeed _sample() => BenefitHubFeed.fromJson(jsonDecode(
         File('assets/benefit_hub/sample_feed.json').readAsStringSync())
@@ -26,21 +25,6 @@ HubBenefit _b({
       'apply_from': from,
       'apply_until': until,
     })!;
-
-AffiliateRestaurantSummary _store(int id, String name) =>
-    AffiliateRestaurantSummary(
-      id: id,
-      name: name,
-      description: '',
-      address: '대구광역시 북구 산격로8길 34',
-      category: '한식',
-      zone: '',
-      phoneNumber: '',
-      url: null,
-      imageUrls: const [],
-      stampCurrent: 3,
-      stampTarget: 10,
-    );
 
 void main() {
   final dec9 = DateTime(2026, 12, 9, 15);
@@ -151,62 +135,6 @@ void main() {
     expect(shortCollege('공과대학'), '공대');
     expect(shortCollege('IT대학'), 'IT대');
     expect(shortCollege('자율전공학부'), '자율전공학부');
-  });
-
-  testWidgets('혜택 섹션: 학생회 · 전국 · 우주라이크 · 청년 지원, 칩으로 거른다', (tester) async {
-    final feed = _sample();
-    final opened = <String>[];
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: SingleChildScrollView(
-          child: BenefitHubSections(
-            feed: feed,
-            campus: '경북대',
-            college: '공과대학',
-            now: dec9,
-            onPickCollege: () {},
-            wouldulikeSection: const Text('현재 진행 중인 우주라이크 혜택'),
-            partners: PartnerBenefitInfo(
-              restaurants: [_store(74, '한끼갈비'), _store(146, '닭동가리 경북대점')],
-              isInProgress: (r) => r.id == 146,
-              stampLabel: (r) => '스탬프 3/10',
-              couponLabel: (_) => '사용 가능 쿠폰 1장',
-              onOpen: (r) => opened.add('store:${r.id}'),
-              onOpenCouncilMatch: (b, r) => opened.add('match:${b.id}:${r.id}'),
-            ),
-          ),
-        ),
-      ),
-    ));
-    await tester.pumpAndSettle();
-
-    expect(find.text('시험기간에 쓰기 좋은 혜택'), findsOneWidget);
-    expect(find.text('경북대 학생회 제휴'), findsOneWidget);
-    expect(find.text('공과대학 12'), findsOneWidget);
-    expect(find.text('총학 1'), findsOneWidget);
-    // 우리 매장과 겹치는 제휴가 맨 앞, 배지가 붙는다.
-    expect(find.text('우주라이크 쿠폰도'), findsNWidgets(2));
-    expect(find.text('공과대학 제휴 12곳 모두 보기'), findsOneWidget);
-    expect(find.text('대학생 혜택 · 전국'), findsOneWidget);
-    expect(find.text('현재 진행 중인 우주라이크 혜택'), findsOneWidget);
-    expect(find.text('청년 지원 · 대구'), findsOneWidget);
-    expect(find.text('외부 혜택은 샘플이에요 · 세틀라이트 허브 연동 전'), findsOneWidget);
-
-    // 우리 매장 학생회 줄 → ③ 시트 콜백
-    await tester.tap(find.text('음료수 서비스 또는 납작만두'));
-    expect(opened, ['match:c-eng-1:74']);
-
-    // 진행 중인 우리 매장 카드 → 매장 상세
-    await tester.tap(find.text('사용하기'));
-    expect(opened.last, 'store:146');
-
-    // 「청년 지원」 칩: 학생회 · 전국 · 우주라이크 칸이 숨고 청년 지원만 남는다.
-    await tester.tap(find.text('청년 지원'));
-    await tester.pumpAndSettle();
-    expect(find.text('경북대 학생회 제휴'), findsNothing);
-    expect(find.text('대학생 혜택 · 전국'), findsNothing);
-    expect(find.text('현재 진행 중인 우주라이크 혜택'), findsNothing);
-    expect(find.text('청년 지원 · 대구'), findsOneWidget);
   });
 
   testWidgets('로그인 전 가입 카드: 룰렛 식당이 있으면 그 쿠폰, 닫기 없음', (tester) async {

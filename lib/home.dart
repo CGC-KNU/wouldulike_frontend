@@ -44,6 +44,7 @@ import 'benefit_hub/benefit_hub_sections.dart';
 import 'benefit_hub/benefit_hub_source.dart';
 import 'benefit_hub/benefit_sheets.dart';
 import 'benefit_hub/benefit_widgets.dart';
+import 'benefit_hub/damoa_widgets.dart';
 import 'benefit_hub/hub_benefit.dart';
 
 bool _isValidHttpImageUrl(String? value) {
@@ -157,6 +158,7 @@ class _HomeContentState extends State<HomeContent> {
   // 이벤트 탭 배너는 그대로 맨 위에 두고, 그 아래에 혜택 모음(목업 혜택탭_목업_1209)을 붙인다.
   static const bool _benefitTab = BenefitTab.enabled;
   BenefitHubFeed _benefitFeed = BenefitHubFeed.empty;
+  bool _benefitLoading = false;
   String? _benefitCampus;
   String? _benefitCollege;
 
@@ -191,6 +193,7 @@ class _HomeContentState extends State<HomeContent> {
   }
 
   Future<void> _loadBenefitHub({bool askCollege = false}) async {
+    if (mounted) setState(() => _benefitLoading = true);
     final campus = await _resolveUserCampus();
     final results = await Future.wait<Object?>([
       BenefitHubSource.instance.load(campus: campus),
@@ -200,6 +203,7 @@ class _HomeContentState extends State<HomeContent> {
     ]);
     if (!mounted) return;
     setState(() {
+      _benefitLoading = false;
       _benefitCampus = campus;
       _benefitFeed = results[0] as BenefitHubFeed;
       _benefitCollege = results[1] as String?;
@@ -267,6 +271,8 @@ class _HomeContentState extends State<HomeContent> {
       campus: _benefitCampus,
       college: _benefitCollege,
       onPickCollege: _pickBenefitCollege,
+      loading: _benefitLoading,
+      onRetry: _loadBenefitHub,
       wouldulikeSection: _buildAffiliateRestaurantsSection(),
       partners: PartnerBenefitInfo(
         restaurants:
@@ -1941,16 +1947,16 @@ class _HomeContentState extends State<HomeContent> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 혜택 탭: 학사력 띠(목업 ① 2번)는 배너보다 위. 시기가 아니면 숨는다.
+                // 다모아: 학사력 띠(허브 academic 의 내 학교 첫 줄)는 배너보다 위. 없으면 숨는다.
                 if (_benefitTab)
-                  if (_benefitFeed.termFor(_benefitCampus, DateTime.now())
-                      case final term?)
+                  if (_benefitFeed.academicBand(_benefitCampus, DateTime.now())
+                      case final band?)
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: TermBandView(
-                        band: term,
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: DamoaAcademicBand(
+                        event: band,
                         now: DateTime.now(),
-                        // 학사력이 있으면 눌러서 남은 학사 일정을 본다.
+                        // 눌러서 남은 학사 일정을 본다.
                         onTap: switch (_benefitFeed.academicFor(
                             _benefitCampus, DateTime.now())) {
                           final cal? => () => AcademicCalendarSheet.show(

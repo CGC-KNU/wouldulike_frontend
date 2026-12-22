@@ -250,6 +250,14 @@ class AnalyticsEvents {
   static const String paramBenefitId = 'benefit_id';
   /// council · brand · public
   static const String paramBenefitOrigin = 'benefit_origin';
+  /// 다모아 묶음 키(허브 group: food · cafe · cvs …)
+  static const String paramBenefitGroup = 'benefit_group';
+  /// 다모아 주 버튼 종류(허브 cta.kind: app · coupon · detail · event · source · none)
+  static const String paramCtaKind = 'cta_kind';
+  /// 다모아 가까운 매장 상태(near · none · unknown · na)
+  static const String paramStoreState = 'store_state';
+  /// 다모아 상세에서 누른 버튼(cta · source)
+  static const String paramButton = 'button';
   /// 단과대 이름(혜택 탭 학생회 제휴)
   static const String paramCollege = 'college';
   static const String paramPrevRestaurantId = 'prev_restaurant_id';
