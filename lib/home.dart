@@ -42,6 +42,7 @@ import 'services/survey_service.dart';
 import 'survey/survey_screen.dart';
 import 'benefit_hub/benefit_hub_sections.dart';
 import 'benefit_hub/benefit_hub_source.dart';
+import 'benefit_hub/benefit_saves.dart';
 import 'benefit_hub/benefit_sheets.dart';
 import 'benefit_hub/benefit_widgets.dart';
 import 'benefit_hub/damoa_widgets.dart';
@@ -210,6 +211,8 @@ class _HomeContentState extends State<HomeContent> {
       final partners = results[2] as List<AffiliateRestaurantSummary>;
       if (partners.isNotEmpty) _benefitPartners = partners;
     });
+    // 저장한 혜택이 새 목록에 있으면 저장본을 새 내용으로(문구 · 마감 수정 반영).
+    BenefitSaves.instance.refreshFrom(_benefitFeed);
     if (!askCollege || campus == null || _benefitCollege != null) return;
     if ((_benefitFeed.colleges[campus] ?? const []).isEmpty) return;
     if (await BenefitProfile.wasAsked()) return;

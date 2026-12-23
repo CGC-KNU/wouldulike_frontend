@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config/analytics_events.dart';
 import '../config/screen_ids.dart';
 import '../utils/analytics_logger.dart';
+import 'benefit_saves.dart';
 import 'benefit_widgets.dart';
 import 'hub_benefit.dart';
 
@@ -33,6 +36,7 @@ DateTime? damoaStartsLater(HubBenefit b, DateTime now) {
 /// 기간 칩 한 개. 마감 3일 안 → 빨강 「오늘만」 · 「D-3」, 시작 전 → 파랑 「12/21부터」,
 /// 그 밖 → 회색 「12/24까지」 · 「상시」. 기간을 모르면 칩 없음.
 BenefitTag? damoaPeriodTag(HubBenefit b, DateTime now) {
+  if (damoaEnded(b, now)) return const BenefitTag('끝났어요');
   final starts = damoaStartsLater(b, now);
   if (starts != null) {
     return BenefitTag('${starts.month}/${starts.day}부터', tone: BenefitTagTone.student);
@@ -44,6 +48,10 @@ BenefitTag? damoaPeriodTag(HubBenefit b, DateTime now) {
   if (b.always) return const BenefitTag('상시');
   return null;
 }
+
+/// 마감이 지났는지 — 저장한 혜택만 여기까지 온다(허브 목록은 처음부터 뺀다).
+bool damoaEnded(HubBenefit b, DateTime now) =>
+    BenefitPeriod.of(b, now).kind == PeriodKind.closed;
 
 /// 대학생 배지 — 학생회 제휴는 청록, 그 밖은 파랑.
 BenefitTag? damoaStudentTag(HubBenefit b) {
@@ -195,12 +203,20 @@ class DamoaRow extends StatelessWidget {
     required this.now,
     required this.onTap,
     this.showDivider = true,
+    this.trailing,
+    this.dimmed = false,
   });
 
   final HubBenefit benefit;
   final DateTime now;
   final VoidCallback onTap;
   final bool showDivider;
+
+  /// 맨 오른쪽(저장 목록의 하트). 흐리게 하지 않는다.
+  final Widget? trailing;
+
+  /// 끝난 혜택 — 글 · 그림만 흐리게(목업 1223).
+  final bool dimmed;
 
   @override
   Widget build(BuildContext context) {
@@ -220,6 +236,11 @@ class DamoaRow extends StatelessWidget {
           border: showDivider ? const Border(bottom: BorderSide(color: BenefitColors.line)) : null,
         ),
         child: Row(
+          children: [
+            Expanded(
+              child: Opacity(
+                opacity: dimmed ? 0.55 : 1,
+                child: Row(
           children: [
             BenefitThumb(benefit: b),
             const SizedBox(width: 12),
@@ -266,6 +287,11 @@ class DamoaRow extends StatelessWidget {
                 ),
               ),
             ],
+          ],
+                ),
+              ),
+            ),
+            if (trailing != null) trailing!,
           ],
         ),
       ),
@@ -414,8 +440,8 @@ String? damoaFreshnessNote(BenefitHubFeed feed) {
   return null;
 }
 
-/// 혜택 상세 — 아래에서 올라오는 시트(목업 03 · 04).
-class DamoaDetailSheet extends StatelessWidget {
+/// 혜택 상세 — 아래에서 올라오는 시트(목업 03 · 04). 맨 위 하트로 저장(목업 1223).
+class DamoaDetailSheet extends StatefulWidget {
   const DamoaDetailSheet({
     super.key,
     required this.benefit,
@@ -461,6 +487,61 @@ class DamoaDetailSheet extends StatelessWidget {
     return lines;
   }
 
+  @override
+  State<DamoaDetailSheet> createState() => _DamoaDetailSheetState();
+}
+
+class _DamoaDetailSheetState extends State<DamoaDetailSheet> {
+  HubBenefit get benefit => widget.benefit;
+  DateTime get now => widget.now;
+  String get list => widget.list;
+  int get position => widget.position;
+
+  final _saves = BenefitSaves.instance;
+  String? _toast;
+  Timer? _toastTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _saves.addListener(_changed);
+    _saves.ensureLoaded();
+  }
+
+  @override
+  void dispose() {
+    _saves.removeListener(_changed);
+    _toastTimer?.cancel();
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  void _say(String text) {
+    _toastTimer?.cancel();
+    setState(() => _toast = text);
+    _toastTimer = Timer(const Duration(milliseconds: 2500), () {
+      if (mounted) setState(() => _toast = null);
+    });
+  }
+
+  Future<void> _toggleSave() async {
+    final b = benefit;
+    final saved = _saves.contains(b.id);
+    AnalyticsLogger.logEvent(AnalyticsEvents.benefitSaveToggle, parameters: {
+      ...damoaParams(b, list, position),
+      AnalyticsEvents.paramAction: saved ? 'remove' : 'add',
+    });
+    if (saved) {
+      await _saves.remove(b.id);
+      _say('저장을 풀었어요');
+    } else if (await _saves.add(b)) {
+      _say('저장했어요 · MY › 저장한 혜택에서 볼 수 있어요');
+    }
+  }
+
   Future<void> _go(BuildContext context, String url, {required bool primary}) async {
     final b = benefit;
     AnalyticsLogger.logEvent(AnalyticsEvents.benefitOutlink, parameters: {
@@ -481,14 +562,23 @@ class DamoaDetailSheet extends StatelessWidget {
     final b = benefit;
     final big = b.big ?? b.strengthLabel;
     final starts = damoaStartsLater(b, now);
-    // 시작 전에 잠그는 건 「받는」 버튼(앱 · 쿠폰)뿐. 원문 · 상세 · 이벤트 페이지는 읽을 수 있게 둔다.
+    final ended = damoaEnded(b, now);
+    final endedOn = b.deadline ?? b.applyUntil;
+    // 시작 전 · 끝난 뒤에 잠그는 건 「받는」 버튼(앱 · 쿠폰)뿐. 원문 · 상세 · 이벤트 페이지는 읽을 수 있게 둔다.
     final kind = b.cta?.kind;
-    final locked = starts != null && (kind == CtaKind.app || kind == CtaKind.coupon);
+    final receives = kind == CtaKind.app || kind == CtaKind.coupon;
+    final locked = (starts != null || ended) && receives;
+    final why = ended && endedOn != null
+        ? '${endedOn.month}/${endedOn.day}에 끝난 혜택이에요'
+        : locked && starts != null
+            ? '${starts.month}/${starts.day}부터 받을 수 있어요'
+            : null;
+    final saved = _saves.contains(b.id);
     final out = b.outUrl;
     final source = b.sourceUrl;
     // 버튼이 이미 원문으로 가면 「원문 글 보기」를 또 두지 않는다.
     final showSource = source != null && source != out;
-    final howTo = steps(b.howTo);
+    final howTo = DamoaDetailSheet.steps(b.howTo);
     final checked = b.checkedAt;
     final foot = [
       if (b.applyFrom != null && b.deadline != null)
@@ -502,7 +592,7 @@ class DamoaDetailSheet extends StatelessWidget {
       if (damoaStudentTag(b) case final t?) t,
       if (b.nearStoreLabel case final near?) BenefitTag(near),
     ];
-    return SafeArea(
+    final sheet = SafeArea(
       top: false,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.88),
@@ -531,6 +621,16 @@ class DamoaDetailSheet extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: benefitText(14, FontWeight.w700, BenefitColors.body)),
                       ),
+                      if (b.raw != null)
+                        IconButton(
+                          tooltip: saved ? '저장 풀기' : '저장하기',
+                          onPressed: _saves.loaded ? _toggleSave : null,
+                          icon: Icon(
+                            saved ? Icons.favorite : Icons.favorite_border,
+                            size: 21,
+                            color: saved ? const Color(0xFFE11D48) : const Color(0xFF9CA3AF),
+                          ),
+                        ),
                       IconButton(
                         tooltip: '닫기',
                         onPressed: () => Navigator.of(context).pop(),
@@ -608,10 +708,10 @@ class DamoaDetailSheet extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
               child: Column(
                 children: [
-                  if (locked)
+                  if (why != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
-                      child: Text('${starts.month}/${starts.day}부터 받을 수 있어요',
+                      child: Text(why,
                           style: benefitText(13, FontWeight.w600, BenefitColors.body)),
                     ),
                   if (out != null)
@@ -634,6 +734,31 @@ class DamoaDetailSheet extends StatelessWidget {
           ],
         ),
       ),
+    );
+    final toast = _toast;
+    return Stack(
+      children: [
+        sheet,
+        if (toast != null)
+          Positioned(
+            left: 20,
+            right: 20,
+            bottom: MediaQuery.of(context).padding.bottom + 84,
+            child: Center(
+              child: Semantics(
+                liveRegion: true,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                  decoration: BoxDecoration(
+                      color: const Color(0xFF1F2937), borderRadius: BorderRadius.circular(12)),
+                  child: Text(toast,
+                      textAlign: TextAlign.center,
+                      style: benefitText(13.5, FontWeight.w600, Colors.white, height: 1.4)),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 

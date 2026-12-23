@@ -257,7 +257,11 @@ class HubBenefit {
     this.where,
     this.imageCredit,
     this.howTo,
+    this.raw,
   });
+
+  /// 받은 그대로의 항목(마감일은 날짜로 채움). 저장한 혜택이 허브 목록에서 빠져도 다시 그리려고 둔다.
+  final Map<String, dynamic>? raw;
 
   /// 허브 묶음 키(food · cafe · cvs …). 묶음 이름은 [BenefitHubFeed.groups] 에서 찾는다.
   final String? group;
@@ -428,6 +432,9 @@ class HubBenefit {
     return DateTime(parsed.year, parsed.month, parsed.day);
   }
 
+  static String _ymd(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
   static String? _text(Object? raw) {
     if (raw == null) return null;
     final s = raw.toString().trim();
@@ -454,7 +461,14 @@ class HubBenefit {
             ? DateTime(today.year, today.month, today.day + serverLeft)
             : null);
     final popupInfo = m['popup_info'];
+    // days_left 는 받은 날 기준이라 저장본에는 날짜로 바꿔 둔다.
+    final snapshot = Map<String, dynamic>.from(m);
+    if (applyUntil == null && deadline != null) {
+      snapshot['apply_until'] = _ymd(deadline);
+      snapshot.remove('days_left');
+    }
     return HubBenefit(
+      raw: snapshot,
       id: id,
       origin: origin,
       category: BenefitCategory.parse(m['category']),

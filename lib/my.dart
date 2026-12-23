@@ -10,6 +10,9 @@ import 'package:new1/config/analytics_events.dart';
 import 'package:new1/utils/analytics_logger.dart';
 import 'package:new1/profile_setup_screen.dart';
 import 'package:new1/favorite_restaurants_screen.dart';
+import 'package:new1/benefit_hub/benefit_hub_source.dart';
+import 'package:new1/benefit_hub/benefit_saves.dart';
+import 'package:new1/benefit_hub/saved_benefits_screen.dart';
 
 import 'services/api_client.dart';
 import 'services/auth_service.dart';
@@ -985,6 +988,31 @@ class _MyScreenState extends State<MyScreen> {
             onTap: _openFavoriteRestaurants,
             indent: _kItemIndent,
           ),
+          // 다모아에서 하트로 저장한 혜택(목업 다모아_저장_목업_1223 안 C). 다모아 빌드에서만.
+          if (BenefitTab.enabled)
+            ListenableBuilder(
+              listenable: BenefitSaves.instance..ensureLoaded(),
+              builder: (context, _) {
+                final n = BenefitSaves.instance.count;
+                return _buildMenuRow(
+                  leading: const Text('저장한 혜택 모아보기', style: _kItemTitleStyle),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (n > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: Text('$n',
+                            style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF4F46E5))),
+                      ),
+                    _buildChevron(),
+                  ]),
+                  onTap: () => SavedBenefitsScreen.open(context),
+                  indent: _kItemIndent,
+                );
+              },
+            ),
           const SizedBox(height: 24),
           _buildSectionHeader('환경 설정'),
           _buildMenuRow(

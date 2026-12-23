@@ -40,8 +40,8 @@ class PartnerBenefitInfo {
 ///   오늘의 추천(허브 순서 앞쪽) → 우리 매장 쿠폰 → 내 단과대 제휴(있을 때만) → 카테고리 칩 + 묶음별 목록.
 /// 학사력 띠 · 미션 띠는 이 위에서 HomeContent 가 그린다.
 ///
-/// 순서는 허브 것 그대로 — 묶음 안에서도 다시 정렬하지 않는다(허브 12/22).
-/// 다른 단과대 학생회 제휴만 거른다(내 단과대 것이 아니면 받을 수 없어서).
+/// 순서는 허브 것 그대로 — 묶음 안에서도 다시 정렬하지 않는다(허브 12/22 · 1223 민찬).
+/// 다른 단과대 학생회 제휴도 거르지 않는다(1223 민찬). 배지가 「IT대학 한정」처럼 알려 준다.
 class BenefitHubSections extends StatefulWidget {
   const BenefitHubSections({
     super.key,
@@ -87,12 +87,6 @@ class _BenefitHubSectionsState extends State<BenefitHubSections> {
   static const int rowsInChip = 20;
 
   DateTime get _now => widget.now ?? DateTime.now();
-
-  /// 다른 단과대 학생회 제휴는 뺀다. 단과대를 안 골랐으면 학교 전체(총학) 것만.
-  bool _forMe(HubBenefit b) =>
-      b.origin != BenefitOrigin.council || b.college == null || b.college == widget.college;
-
-  List<HubBenefit> _mine(List<HubBenefit> list) => [for (final b in list) if (_forMe(b)) b];
 
   void _open(HubBenefit b, String list, int position) {
     final partner = widget.partners.byId(b.restaurantId);
@@ -145,7 +139,7 @@ class _BenefitHubSectionsState extends State<BenefitHubSections> {
     } else if (widget.loading && feed.items.isEmpty) {
       body = const DamoaRecoSkeleton();
     } else {
-      final list = _mine(feed.live(_now)).take(recoCount).toList();
+      final list = feed.live(_now).take(recoCount).toList();
       if (list.isEmpty) {
         body = Text('지금 볼 수 있는 혜택이 없어요',
             style: benefitText(13.5, FontWeight.w600, BenefitColors.muted));
@@ -268,11 +262,11 @@ class _BenefitHubSectionsState extends State<BenefitHubSections> {
   List<Widget> _groups() {
     final feed = widget.feed;
     final byGroup = <String, List<HubBenefit>>{};
-    for (final b in _mine(feed.live(_now))) {
+    for (final b in feed.live(_now)) {
       final g = b.group;
       if (g != null) (byGroup[g] ??= []).add(b);
     }
-    // 허브 차례 그대로, 0 건(허브 count 0 또는 걸러서 0)은 숨긴다.
+    // 허브 차례 그대로, 0 건(허브 count 0 또는 마감으로 0)은 숨긴다.
     final groups = [
       for (final g in feed.visibleGroups(_now))
         if ((byGroup[g.key] ?? const []).isNotEmpty) g,

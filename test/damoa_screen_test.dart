@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:new1/benefit_hub/benefit_saves.dart';
 import 'package:new1/benefit_hub/benefit_hub_sections.dart';
 import 'package:new1/benefit_hub/damoa_widgets.dart';
 import 'package:new1/benefit_hub/hub_benefit.dart';
@@ -89,6 +91,11 @@ Future<void> pump(WidgetTester tester, BenefitHubFeed f,
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    BenefitSaves.instance.resetForTest();
+  });
+
   testWidgets('첫 화면: 추천 → 우리 매장 → 내 단과대 → 묶음(허브 차례, 0건 숨김)', (tester) async {
     await pump(
       tester,
@@ -103,8 +110,8 @@ void main() {
     expect(find.text('우리 매장 쿠폰'), findsOneWidget);
     expect(find.text('내 단과대 제휴'), findsOneWidget);
     expect(find.text('공과대학 한정'), findsWidgets);
-    // 다른 단과대 제휴는 어디에도 안 보인다
-    expect(find.text('IT대 제휴'), findsNothing);
+    // 다른 단과대 제휴도 거르지 않는다(1223) — 내 단과대 칸에만 안 들어간다
+    expect(find.text('IT대 제휴'), findsWidgets);
     // 묶음: 허브 차례(편의점 → 카페), count 0 인 음식은 칩도 칸도 없음
     expect(find.text('음식'), findsNothing);
     final cvs = tester.getTopLeft(find.text('편의점').last).dy;

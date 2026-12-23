@@ -26,6 +26,7 @@ class ScreenIds {
   static const String event = 'event';
   /// 혜택 탭의 외부 혜택 상세(목업 ②). 혜택 탭 자체는 [event] 를 그대로 쓴다(지표 연속).
   static const String benefitDetail = 'benefit.detail';
+  static const String benefitSaved = 'benefit.saved';
   static const String walletCoupon = 'wallet.coupon';
   static const String walletStamp = 'wallet.stamp';
   static const String walletMileage = 'wallet.mileage';

@@ -41,6 +41,8 @@ class AnalyticsEvents {
   static const AnalyticsEvent benefitOutlink = AnalyticsEvent._('benefit_outlink');
   /// 단과대 고르기 시트를 닫음. result: saved / later, college.
   static const AnalyticsEvent benefitCollegeSelect = AnalyticsEvent._('benefit_college_select');
+  /// 다모아 상세의 하트 — action: add / remove. 저장한 혜택은 기기에만 있어 저장 수는 이 이벤트로만 센다.
+  static const AnalyticsEvent benefitSaveToggle = AnalyticsEvent._('benefit_save_toggle');
   static const AnalyticsEvent benefitCalendarOpen = AnalyticsEvent._('benefit_calendar_open');
   /// 로그인 전 둘러보기에서 로그인하러 감. entry_point: signup_card / magazine / tab_home / tab_my.
   static const AnalyticsEvent benefitGuestLogin = AnalyticsEvent._('benefit_guest_login');
