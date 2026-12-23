@@ -443,11 +443,18 @@ class _FakeHeaders implements HttpHeaders {
 final GlobalKey castorBoundaryKey = GlobalKey(debugLabel: 'castor-boundary');
 
 void setPhone(WidgetTester tester) {
-  tester.view.physicalSize = kPhoneLogicalSize * 3;
-  tester.view.devicePixelRatio = 3;
+  // 기본은 iPhone 14/15 크기. CASTOR_W·CASTOR_H(논리 크기)와 CASTOR_PT·CASTOR_PB(위·아래 인셋)로
+  // 폴드·플립 같은 다른 화면 크기에서도 찍을 수 있다.
+  final env = Platform.environment;
+  final w = double.tryParse(env['CASTOR_W'] ?? '') ?? kPhoneLogicalSize.width;
+  final h = double.tryParse(env['CASTOR_H'] ?? '') ?? kPhoneLogicalSize.height;
   // iPhone 노치 · 홈 인디케이터 자리(논리 47 / 34pt)
-  tester.view.padding = const FakeViewPadding(top: 47 * 3, bottom: 34 * 3);
-  tester.view.viewPadding = const FakeViewPadding(top: 47 * 3, bottom: 34 * 3);
+  final pt = double.tryParse(env['CASTOR_PT'] ?? '') ?? 47;
+  final pb = double.tryParse(env['CASTOR_PB'] ?? '') ?? 34;
+  tester.view.physicalSize = Size(w, h) * 3;
+  tester.view.devicePixelRatio = 3;
+  tester.view.padding = FakeViewPadding(top: pt * 3, bottom: pb * 3);
+  tester.view.viewPadding = FakeViewPadding(top: pt * 3, bottom: pb * 3);
   tester.platformDispatcher.textScaleFactorTestValue = 1.0;
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearAllTestValues);
