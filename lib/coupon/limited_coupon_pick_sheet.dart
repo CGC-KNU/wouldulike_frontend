@@ -10,6 +10,7 @@ import 'package:new1/widgets/short_screen.dart';
 import 'package:new1/utils/analytics_logger.dart';
 import 'package:new1/widgets/category_strip.dart';
 import 'package:new1/config/screen_ids.dart';
+import 'package:new1/widgets/content_width.dart';
 
 class LimitedCouponPickResult {
   const LimitedCouponPickResult({
@@ -299,7 +300,7 @@ class _LimitedCouponPickSheetState extends State<LimitedCouponPickSheet> {
         canPop: !_submitting,
         child: Scaffold(
           backgroundColor: Colors.white,
-          body: SafeArea(
+          body: ContentWidth(child: SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
               // 플립 바깥 화면처럼 키가 작으면 목록을 고정 높이로 두고 전체를 스크롤한다.
@@ -425,7 +426,7 @@ class _LimitedCouponPickSheetState extends State<LimitedCouponPickSheet> {
               ),
               ),
             ),
-          ),
+          )),
         ));
   }
 

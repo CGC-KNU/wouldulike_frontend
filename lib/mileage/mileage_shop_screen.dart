@@ -10,6 +10,7 @@ import '../config/analytics_events.dart';
 import '../utils/analytics_logger.dart';
 import '../widgets/ticket_shell.dart';
 import '../config/screen_ids.dart';
+import 'package:new1/widgets/content_width.dart';
 
 /// 마일리지 상점 (프로토타입 화면 11, 스펙 7.2).
 /// 지갑 마일리지 탭에 [embedded]로 들어가고, 딥링크(type=shop)는 단독 화면으로 연다.
@@ -383,7 +384,7 @@ class _MileageShopScreenState extends State<MileageShopScreen> {
           ),
         ],
       ),
-      body: body,
+      body: ContentWidth(child: body),
     );
   }
 

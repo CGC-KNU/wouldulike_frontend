@@ -18,6 +18,7 @@ import 'services/coupon_service.dart';
 import 'utils/analytics_logger.dart';
 import 'errors/app_error.dart';
 import 'errors/error_views.dart';
+import 'widgets/content_width.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -464,6 +465,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           right: screenWidth * 0.08,
                           bottom: bottomInset,
                         ),
+                        // 넓은 화면(폴드·듀오 펼침, 가로)에서 버튼이 끝까지 늘어나지 않게.
+                        child: ContentWidth(
+                        maxWidth: 440,
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.start,
                           children: [
@@ -567,6 +571,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ),
                           ],
+                        ),
                         ),
                       ),
                     ),

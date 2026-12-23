@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/master_content.dart';
+import '../widgets/content_width.dart';
 
 /// 식사권 응모 유의사항 전문. 상점·당첨자 발표에서 함께 연결한다.
 class RaffleTermsScreen extends StatelessWidget {
@@ -35,7 +36,7 @@ class RaffleTermsScreen extends StatelessWidget {
           ),
         ),
       ),
-      body: ListView(
+      body: ContentWidth(child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 18, 18, 40),
         children: [
           const Text(
@@ -66,7 +67,7 @@ class RaffleTermsScreen extends StatelessWidget {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 

@@ -11,6 +11,7 @@ import 'package:new1/utils/analytics_logger.dart';
 import 'package:new1/errors/app_error.dart';
 import 'package:new1/widgets/coupon_issued_dialog.dart';
 import 'package:new1/widgets/coupon_ticket_card.dart';
+import 'package:new1/widgets/content_width.dart';
 
 /// 쿠폰까지 받고 설문을 끝냈을 때 화면이 돌려주는 값. 발급 팝업은 설문 화면을 닫은 뒤 띄운다.
 class SurveyOutcome {
@@ -295,12 +296,12 @@ class _SurveyScreenState extends State<SurveyScreen> {
       canPop: !_submitting && _phase != _Phase.claiming,
       child: Scaffold(
         backgroundColor: Colors.white,
-        body: SafeArea(
+        body: ContentWidth(child: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(28, 8, 28, 24),
             child: _buildPhase(),
           ),
-        ),
+        )),
       ),
     );
   }

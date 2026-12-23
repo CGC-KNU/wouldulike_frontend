@@ -10,6 +10,7 @@ import 'package:new1/mission/welcome_missions.dart';
 import 'package:new1/services/mission_service.dart';
 import 'package:new1/config/analytics_events.dart';
 import 'package:new1/utils/analytics_logger.dart';
+import 'package:new1/widgets/content_width.dart';
 
 /// 미션 화면. 미션은 환영 미션 하나뿐이고, 끝나면 친구 초대만 남는다.
 /// 마감 카운트다운은 기기 시간이 아닌 서버 시각 기준으로만 계산한다.
@@ -210,7 +211,7 @@ class _MissionTrackScreenState extends State<MissionTrackScreen> {
         ),
         iconTheme: const IconThemeData(color: _ink),
       ),
-      body: _isLoading
+      body: ContentWidth(child: _isLoading
           ? const Center(child: CircularProgressIndicator(color: _primary))
           : track == null || _isEmpty(track)
               ? _buildEmpty()
@@ -224,7 +225,7 @@ class _MissionTrackScreenState extends State<MissionTrackScreen> {
                     padding: const EdgeInsets.fromLTRB(18, 16, 18, 40),
                     children: _buildStageBody(track),
                   ),
-                ),
+                )),
     );
   }
 

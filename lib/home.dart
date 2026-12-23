@@ -40,6 +40,7 @@ import 'services/deep_link_service.dart';
 import 'partner/widgets/partner_mode_toggle.dart';
 import 'services/survey_service.dart';
 import 'survey/survey_screen.dart';
+import 'package:new1/widgets/content_width.dart';
 
 bool _isValidHttpImageUrl(String? value) {
   if (value == null) return false;
@@ -1796,7 +1797,7 @@ class _HomeContentState extends State<HomeContent> {
           child: WouldULikeWordmark(),
         ),
       ),
-      body: RefreshIndicator(
+      body: ContentWidth(child: RefreshIndicator(
         // 홈 화면 진입 시 로딩 스타일과 통일된 새로고침 인디케이터
         color: const Color(0xFF6366F1),
         backgroundColor: Colors.white,
@@ -1823,7 +1824,7 @@ class _HomeContentState extends State<HomeContent> {
             ),
           ),
         ),
-      ),
+      )),
     );
   }
 }
@@ -2397,7 +2398,7 @@ class _FoodRestaurantListScreenState extends State<FoodRestaurantListScreen> {
         elevation: 0,
         title: Text('${widget.foodName} 추천 맛집'),
       ),
-      body: _buildBody(),
+      body: ContentWidth(child: _buildBody()),
     );
   }
 

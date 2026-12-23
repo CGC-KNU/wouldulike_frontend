@@ -5,6 +5,7 @@ import '../config/analytics_events.dart';
 import '../services/app_config_service.dart';
 import '../services/coupon_service.dart';
 import '../utils/analytics_logger.dart';
+import '../widgets/content_width.dart';
 
 /// 쿠폰 사용 화면 — "쑥스러움 제거".
 ///
@@ -80,7 +81,7 @@ class CouponUseScreen extends StatelessWidget {
           onPressed: () => Navigator.of(context).maybePop(),
         ),
       ),
-      body: SafeArea(
+      body: ContentWidth(child: SafeArea(
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
@@ -137,7 +138,7 @@ class CouponUseScreen extends StatelessWidget {
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 

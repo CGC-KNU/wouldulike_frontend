@@ -11,6 +11,7 @@ import 'package:new1/services/mileage_service.dart';
 import 'package:new1/utils/analytics_logger.dart';
 import 'package:new1/wallet/mileage_tab.dart';
 import 'package:new1/wallet/stamp_tab.dart';
+import 'package:new1/widgets/content_width.dart';
 
 /// 내 지갑: 마일리지 히어로 + 쿠폰/스탬프/마일리지 3탭 컨테이너 (스펙 7.1)
 class WalletScreen extends StatefulWidget {
@@ -164,7 +165,7 @@ class _WalletScreenState extends State<WalletScreen>
         elevation: 0,
         toolbarHeight: 0,
       ),
-      body: body,
+      body: ContentWidth(child: body),
     );
   }
 

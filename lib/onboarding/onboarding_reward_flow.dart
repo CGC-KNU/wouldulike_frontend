@@ -17,6 +17,7 @@ import 'widgets/restaurant_pick_list.dart';
 import 'widgets/roulette_wheel.dart';
 import '../widgets/coupon_ticket_card.dart';
 import '../config/screen_ids.dart';
+import '../widgets/content_width.dart';
 
 enum _RewardStep { pick, spin }
 
@@ -422,7 +423,7 @@ class _OnboardingRewardFlowState extends State<OnboardingRewardFlow>
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      body: SafeArea(
+      body: ContentWidth(child: SafeArea(
         child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 300),
           child: switch (_step) {
@@ -430,7 +431,7 @@ class _OnboardingRewardFlowState extends State<OnboardingRewardFlow>
             _RewardStep.spin => _buildSpinStep(),
           },
         ),
-      ),
+      )),
     );
   }
 

@@ -7,6 +7,7 @@ import 'onboarding_reward_flow.dart';
 import 'onboarding_style.dart';
 import '../config/screen_ids.dart';
 import '../utils/analytics_logger.dart';
+import '../widgets/content_width.dart';
 
 /// 로그인 직후 신규 가입자의 홈 직행을 막는 게이트.
 ///
@@ -65,9 +66,9 @@ class _SignupOnboardingGateState extends State<SignupOnboardingGate> {
     if (_showReward == null) {
       return const Scaffold(
         backgroundColor: Colors.white,
-        body: Center(
+        body: ContentWidth(child: Center(
           child: CircularProgressIndicator(color: OnboardingStyle.primary),
-        ),
+        )),
       );
     }
     if (_showReward!) {

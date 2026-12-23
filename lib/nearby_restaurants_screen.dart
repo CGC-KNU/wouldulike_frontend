@@ -9,6 +9,7 @@ import 'services/api_client.dart';
 import 'config/screen_ids.dart';
 import 'utils/analytics_logger.dart';
 import 'errors/error_views.dart';
+import 'widgets/content_width.dart';
 
 class NearbyRestaurantsScreen extends StatefulWidget {
   const NearbyRestaurantsScreen({super.key});
@@ -111,7 +112,7 @@ class _NearbyRestaurantsScreenState extends State<NearbyRestaurantsScreen> {
         foregroundColor: Colors.black87,
         title: const Text('주변 맛집'),
       ),
-      body: _buildBody(),
+      body: ContentWidth(child: _buildBody()),
     );
   }
 

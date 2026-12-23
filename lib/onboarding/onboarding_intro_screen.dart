@@ -7,6 +7,7 @@ import 'onboarding_style.dart';
 import 'widgets/animated_reveal_text.dart';
 import '../widgets/coupon_ticket_card.dart';
 import '../config/screen_ids.dart';
+import '../widgets/content_width.dart';
 
 // 좌상단 굵은 헤드라인 (메시지 컷 공용)
 const TextStyle _headline = TextStyle(
@@ -153,7 +154,7 @@ class _OnboardingIntroScreenState extends State<OnboardingIntroScreen> {
     final cut = _messageCuts[_step];
     return Scaffold(
       backgroundColor: Colors.white,
-      body: GestureDetector(
+      body: ContentWidth(child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: _handleTapAnywhere,
         child: SafeArea(
@@ -189,7 +190,7 @@ class _OnboardingIntroScreenState extends State<OnboardingIntroScreen> {
             ),
           ),
         ),
-      ),
+      )),
     );
   }
 

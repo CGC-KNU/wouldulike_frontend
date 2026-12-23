@@ -21,6 +21,7 @@ import 'map_marker_icons.dart';
 import 'map_top_bar.dart';
 import 'restaurant_filter_controller.dart';
 import 'store_preview_card.dart';
+import '../widgets/content_width.dart';
 
 /// 가운데 홈 탭: 네이버 지도 위에 우주라이크 제휴 식당을 찍고, 아래 시트에
 /// [식당 | 내 지갑] 두 탭을 둔다.
@@ -603,7 +604,9 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
               left: 0,
               right: 0,
               top: media.padding.top,
-              child: MapTopBar(
+              // 넓은 화면(폴드 펼침 등)에서는 지도만 화면 전체, 검색줄·시트는 가운데 폭으로.
+              child: ContentWidth(
+                child: MapTopBar(
                 filters: _filters,
                 searchController: _searchController,
                 searchFocusNode: _searchFocus,
@@ -611,9 +614,12 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                 onOpenCoupons: _openCoupons,
                 onEnterPartner: widget.onEnterPartner,
               ),
+              ),
             ),
             _buildFloatingAboveSheet(),
-            NotificationListener<DraggableScrollableNotification>(
+            Positioned.fill(
+              child: ContentWidth(
+                child: NotificationListener<DraggableScrollableNotification>(
               onNotification: (n) {
                 _extent.value = n.extent;
                 return false;
@@ -627,6 +633,8 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                 snapSizes: [_midSize],
                 snapAnimationDuration: const Duration(milliseconds: 240),
                 builder: _buildSheet,
+              ),
+            ),
               ),
             ),
           ],
@@ -697,6 +705,7 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
         left: 0,
         right: 0,
         bottom: sheetTop + 10,
+        child: ContentWidth(
         child: IgnorePointer(
           ignoring: !visible,
           child: AnimatedOpacity(
@@ -737,6 +746,7 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
               ],
             ),
           ),
+        ),
         ),
       );
     }

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:new1/coupon/pin_entry_widgets.dart';
 import 'package:new1/services/app_config_service.dart';
 import 'package:new1/services/remote_text_service.dart';
+import 'package:new1/widgets/content_width.dart';
 
 const Color _stampCta = Color(0xFF312E81);
 
@@ -85,7 +86,7 @@ class _StampAddScreenState extends State<StampAddScreen> {
           ),
         ),
       ),
-      body: Column(
+      body: ContentWidth(child: Column(
         children: [
           Expanded(
             child: SingleChildScrollView(
@@ -103,7 +104,7 @@ class _StampAddScreenState extends State<StampAddScreen> {
           ),
           PinKeypad(onDigit: _onDigit, onBackspace: _onBackspace),
         ],
-      ),
+      )),
     );
   }
 

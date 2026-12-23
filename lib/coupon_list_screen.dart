@@ -18,6 +18,7 @@ import 'services/app_config_service.dart';
 import 'services/master_content.dart';
 import 'errors/error_views.dart';
 import 'config/screen_ids.dart';
+import 'package:new1/widgets/content_width.dart';
 import 'services/coupon_service.dart'
     show
         CouponService,
@@ -788,7 +789,7 @@ class _CouponListScreenState extends State<CouponListScreen> {
               iconTheme: const IconThemeData(color: Colors.black),
             ),
       backgroundColor: _kListBackground,
-      body: content,
+      body: ContentWidth(child: content),
     );
   }
 
