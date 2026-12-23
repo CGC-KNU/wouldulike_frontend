@@ -17,6 +17,7 @@ import 'package:new1/config/screen_ids.dart';
 import 'package:new1/utils/analytics_logger.dart';
 import 'package:new1/coupon/limited_coupon_offer_flow.dart';
 import 'package:new1/widgets/liquid_glass_bottom_bar.dart';
+import 'package:new1/benefit_hub/benefit_hub_source.dart';
 
 class MainAppScreen extends StatefulWidget {
   const MainAppScreen({super.key, this.partnerAccess});
@@ -435,8 +436,9 @@ class _MainAppScreenState extends State<MainAppScreen>
         widthFactor: 0.72,
         maxWidth: 400,
         tabs: const [
+          // 혜택 탭(준비 단계): BENEFIT_TAB 빌드에서만 이름이 바뀐다. tab_name 은 'event' 그대로(지표 연속).
           LiquidGlassTab(
-            label: '이벤트',
+            label: BenefitTab.enabled ? BenefitTab.label : '이벤트',
             assetPath: 'assets/images/nav_event.svg',
           ),
           LiquidGlassTab(
