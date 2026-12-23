@@ -6,6 +6,7 @@ import 'package:new1/onboarding/onboarding_style.dart';
 import 'package:new1/onboarding/widgets/restaurant_pick_list.dart';
 import 'package:new1/services/affiliate_service.dart';
 import 'package:new1/services/coupon_service.dart';
+import 'package:new1/widgets/short_screen.dart';
 import 'package:new1/utils/analytics_logger.dart';
 import 'package:new1/widgets/category_strip.dart';
 import 'package:new1/config/screen_ids.dart';
@@ -301,7 +302,9 @@ class _LimitedCouponPickSheetState extends State<LimitedCouponPickSheet> {
           body: SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
-              child: Column(
+              // 플립 바깥 화면처럼 키가 작으면 목록을 고정 높이로 두고 전체를 스크롤한다.
+              child: ShortScreenLayout(
+                builder: (context, compact) => Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
@@ -369,7 +372,13 @@ class _LimitedCouponPickSheetState extends State<LimitedCouponPickSheet> {
                     }),
                   ),
                   const SizedBox(height: 8),
-                  Expanded(child: _buildRestaurantList(visible)),
+                  if (compact)
+                    SizedBox(
+                      height: kShortScreenListHeight,
+                      child: _buildRestaurantList(visible),
+                    )
+                  else
+                    Expanded(child: _buildRestaurantList(visible)),
                   if (_error != null) ...[
                     const SizedBox(height: 8),
                     Text(
@@ -413,6 +422,7 @@ class _LimitedCouponPickSheetState extends State<LimitedCouponPickSheet> {
                     ),
                   ),
                 ],
+              ),
               ),
             ),
           ),
