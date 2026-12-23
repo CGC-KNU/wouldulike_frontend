@@ -8,6 +8,7 @@ import 'package:new1/utils/analytics_logger.dart';
 import 'package:new1/widgets/referral_code_sheet.dart';
 import 'package:new1/config/screen_ids.dart';
 import '../errors/app_error.dart';
+import 'package:new1/widgets/content_width.dart';
 
 /// 환영 미션이 끝나면 홈 배너 자리를 친구 초대가 이어받는다.
 /// 미션은 환영 미션 하나뿐이므로, 그 뒤로는 이 배너만 남는다.
@@ -228,7 +229,7 @@ class _InviteFriendScreenState extends State<InviteFriendScreen> {
         ),
         iconTheme: const IconThemeData(color: _ink),
       ),
-      body: ListView(
+      body: ContentWidth(child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 18, 18, 40),
         children: [
           const Text(
@@ -259,7 +260,7 @@ class _InviteFriendScreenState extends State<InviteFriendScreen> {
           const SizedBox(height: 28),
           _buildReferralCard(),
         ],
-      ),
+      )),
     );
   }
 

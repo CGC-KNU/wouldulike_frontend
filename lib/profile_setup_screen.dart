@@ -10,6 +10,7 @@ import 'services/app_config_service.dart';
 import 'utils/analytics_logger.dart';
 import 'services/user_service.dart';
 import 'config/screen_ids.dart';
+import 'widgets/content_width.dart';
 
 class ProfileSetupScreen extends StatefulWidget {
   const ProfileSetupScreen({
@@ -404,7 +405,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
           ),
         ],
       ),
-      body: SafeArea(
+      body: ContentWidth(child: SafeArea(
         child: Column(
           children: [
             Expanded(
@@ -531,7 +532,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 

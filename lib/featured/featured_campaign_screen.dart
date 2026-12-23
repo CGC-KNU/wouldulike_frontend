@@ -12,6 +12,7 @@ import 'package:new1/services/deep_link_service.dart';
 import 'package:new1/services/user_service.dart';
 import 'package:new1/errors/error_views.dart';
 import 'package:new1/config/screen_ids.dart';
+import 'package:new1/widgets/content_width.dart';
 
 /// 기획전 특집 화면 (스펙 7.4, 프로토타입 화면 13)
 class FeaturedCampaignScreen extends StatefulWidget {
@@ -302,7 +303,7 @@ class _FeaturedCampaignScreenState extends State<FeaturedCampaignScreen> {
           ),
         ),
       ),
-      body: _buildBody(campaign),
+      body: ContentWidth(child: _buildBody(campaign)),
     );
   }
 

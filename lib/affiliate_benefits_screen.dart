@@ -42,6 +42,7 @@ import 'services/master_content.dart';
 import 'widgets/restaurant_coupon_benefits_content.dart';
 import 'errors/app_error.dart';
 import 'errors/error_views.dart';
+import 'package:new1/widgets/content_width.dart';
 
 bool _isValidNetworkImageUrl(String? value) {
   if (value == null) return false;
@@ -1448,18 +1449,18 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
       return Scaffold(
         backgroundColor: Colors.white,
         appBar: appBar,
-        body: ErrorScreen(
+        body: ContentWidth(child: ErrorScreen(
           screen: ScreenIds.storeList,
           error: error,
           onRetry: _load,
-        ),
+        )),
       );
     }
 
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: appBar,
-      body: GestureDetector(
+      body: ContentWidth(child: GestureDetector(
         onTap: () => FocusScope.of(context).unfocus(),
         behavior: HitTestBehavior.translucent,
         child: RefreshIndicator(
@@ -1474,7 +1475,7 @@ class _AffiliateBenefitsScreenState extends State<AffiliateBenefitsScreen> {
             slivers: _buildRestaurantSlivers(),
           ),
         ),
-      ),
+      )),
     );
   }
 

@@ -7,6 +7,7 @@ import 'package:new1/utils/distance_calculator.dart';
 import 'package:new1/services/api_client.dart';
 import 'package:new1/config/screen_ids.dart';
 import 'package:new1/utils/analytics_logger.dart';
+import 'package:new1/widgets/content_width.dart';
 
 class WishlistScreen extends StatefulWidget {
   const WishlistScreen({super.key});
@@ -235,7 +236,7 @@ class _WishlistScreenState extends State<WishlistScreen> {
           height: 24,
         ),
       ),
-      body: Column(
+      body: ContentWidth(child: Column(
         children: [
           // 필터 전환 버튼
           Padding(
@@ -498,7 +499,7 @@ class _WishlistScreenState extends State<WishlistScreen> {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 

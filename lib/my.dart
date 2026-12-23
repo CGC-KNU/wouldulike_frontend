@@ -23,6 +23,7 @@ import 'package:new1/config/screen_ids.dart';
 import 'errors/support.dart';
 import 'errors/app_error.dart';
 import 'errors/error_views.dart';
+import 'package:new1/widgets/content_width.dart';
 
 const TextStyle _kSectionTitleStyle = TextStyle(
   fontSize: 16,
@@ -950,11 +951,11 @@ class _MyScreenState extends State<MyScreen> {
     if (isLoading) {
       return const Scaffold(
         backgroundColor: Colors.white,
-        body: Center(
+        body: ContentWidth(child: Center(
           child: CircularProgressIndicator(
             color: Color(0xFF312E81),
           ),
-        ),
+        )),
       );
     }
 
@@ -967,7 +968,7 @@ class _MyScreenState extends State<MyScreen> {
         elevation: 0,
         toolbarHeight: 0,
       ),
-      body: ListView(
+      body: ContentWidth(child: ListView(
         padding: const EdgeInsets.fromLTRB(
           24,
           20,
@@ -1048,7 +1049,7 @@ class _MyScreenState extends State<MyScreen> {
             indent: _kItemIndent,
           ),
         ],
-      ),
+      )),
     );
   }
 }

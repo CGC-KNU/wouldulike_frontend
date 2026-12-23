@@ -10,6 +10,7 @@ import 'package:new1/mileage/raffle_result_dialog.dart';
 import 'package:new1/services/mileage_service.dart';
 import 'package:new1/config/screen_ids.dart';
 import 'package:new1/utils/analytics_logger.dart';
+import 'package:new1/widgets/content_width.dart';
 
 const _ink = Color(0xFF191F28);
 const _sub = Color(0xFF4E5968);
@@ -141,7 +142,7 @@ class _MyRaffleEntriesScreenState extends State<MyRaffleEntriesScreen> {
           ),
         ),
       ),
-      body: _isLoading
+      body: ContentWidth(child: _isLoading
           ? const Center(child: CircularProgressIndicator(color: _primary))
           : RefreshIndicator(
               color: _primary,
@@ -168,7 +169,7 @@ class _MyRaffleEntriesScreenState extends State<MyRaffleEntriesScreen> {
                           ),
                       ],
                     ),
-            ),
+            )),
     );
   }
 
