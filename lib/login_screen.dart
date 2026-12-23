@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -334,6 +336,17 @@ class _LoginScreenState extends State<LoginScreen> {
     final screenHeight = MediaQuery.of(context).size.height;
     final screenWidth = MediaQuery.of(context).size.width;
     final bottomInset = MediaQuery.of(context).padding.bottom;
+    final hasApple = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+    // 시트는 화면 높이의 34.4% 지만 버튼이 다 들어갈 높이보다 작아지지 않게 한다.
+    // (아이폰 듀오 바깥 화면 · 플립 바깥 화면처럼 키가 작으면 34.4% 로는 「지금은 괜찮아요」가 잘렸다.)
+    // 그래버 14 + 위 여백 + 카카오 54 + (간격 + Apple 54) + 간격 + 「지금은 괜찮아요」 48 + 여유 8
+    final r = screenHeight / 844;
+    final sheetContentHeight =
+        14 + 62 * r + 54 + (hasApple ? 12 * r + 54 : 0) + 17 * r + 48 + 8;
+    final sheetHeight = math.max(screenHeight * 0.344, sheetContentHeight);
+    // 로고 칸은 원래처럼 시트 위로 4.4% 겹친다(시트가 커지면 그만큼 줄어든다).
+    final logoBottom =
+        math.max(screenHeight * 0.3, sheetHeight - screenHeight * 0.044);
 
     return Scaffold(
       // 하단 세이프에어리어까지 흰색으로 채워, 시트 아래 보라색이 비치지 않게 한다.
@@ -368,11 +381,16 @@ class _LoginScreenState extends State<LoginScreen> {
                     top: 20, // 상단 여백: 0 = 화면 최상단부터 시작
                     left: 0,
                     right: 0,
-                    bottom: screenHeight * 0.3, // 하단 여백: 화면 높이의 34.4%
+                    bottom: logoBottom, // 기본은 화면 높이의 30%(시트와 4.4% 겹침)
                     child: Padding(
                       padding:
                           EdgeInsets.symmetric(horizontal: screenWidth * 0.08),
+                      child: // 로고 칸이 좁으면(플립 바깥 화면) 잘리지 않게 줄여 그린다.
+                      Center(
+                      child: FittedBox(
+                      fit: BoxFit.scaleDown,
                       child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text.rich(
@@ -442,6 +460,8 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ],
                       ),
+                      ),
+                      ),
                     ),
                   ),
                   Positioned(
@@ -449,7 +469,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     left: 0,
                     right: 0,
                     // 하단 인셋만큼 시트를 키워, 홈 인디케이터 영역까지 흰색으로 채운다.
-                    height: screenHeight * 0.344 + bottomInset,
+                    height: sheetHeight + bottomInset,
                     child: Container(
                       width: double.infinity,
                       // 리브랜딩 확정안: 흰색 바텀시트 + 상단 radius 28 (기존 비대칭 100 정리)
@@ -536,8 +556,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                               ),
                             ),
-                            if (!kIsWeb &&
-                                defaultTargetPlatform == TargetPlatform.iOS) ...[
+                            if (hasApple) ...[
                               SizedBox(height: 12 * (screenHeight / 844)),
                               SignInWithAppleButton(
                                 onPressed: _loginWithApple,

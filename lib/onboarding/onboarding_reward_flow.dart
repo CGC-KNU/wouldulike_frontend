@@ -10,6 +10,7 @@ import '../services/coupon_service.dart';
 import '../services/user_service.dart';
 import '../utils/analytics_logger.dart';
 import '../widgets/category_strip.dart';
+import '../widgets/short_screen.dart';
 import 'onboarding_prefs.dart';
 import 'onboarding_style.dart';
 import 'widgets/restaurant_pick_list.dart';
@@ -439,7 +440,9 @@ class _OnboardingRewardFlowState extends State<OnboardingRewardFlow>
     return Padding(
       key: const ValueKey('pick'),
       padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
-      child: Column(
+      // 플립 바깥 화면처럼 키가 작으면 목록을 고정 높이로 두고 전체를 스크롤한다.
+      child: ShortScreenLayout(
+        builder: (context, compact) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text('어디서 쓸까요?', style: OnboardingStyle.title),
@@ -468,7 +471,13 @@ class _OnboardingRewardFlowState extends State<OnboardingRewardFlow>
               }),
             ),
             const SizedBox(height: 8),
-            Expanded(child: _buildRestaurantList()),
+            if (compact)
+              SizedBox(
+                height: kShortScreenListHeight,
+                child: _buildRestaurantList(),
+              )
+            else
+              Expanded(child: _buildRestaurantList()),
             const SizedBox(height: 12),
             ElevatedButton(
               style: OnboardingStyle.primaryButton(
@@ -476,7 +485,9 @@ class _OnboardingRewardFlowState extends State<OnboardingRewardFlow>
               onPressed: _selectedIndex == null ? null : _startSpin,
               child: const Text('이 식당으로 뽑기'),
             ),
-          ] else
+          ] else if (compact)
+            const SizedBox(height: 24)
+          else
             const Spacer(),
           Center(
             child: TextButton(
@@ -493,6 +504,7 @@ class _OnboardingRewardFlowState extends State<OnboardingRewardFlow>
             ),
           ),
         ],
+      ),
       ),
     );
   }

@@ -11,6 +11,7 @@ import 'package:new1/services/app_config_service.dart';
 import 'package:new1/services/coupon_service.dart';
 import 'package:new1/services/remote_text_service.dart';
 import 'package:new1/utils/analytics_logger.dart';
+import 'package:new1/widgets/short_screen.dart';
 
 /// 쿠폰 사용 PIN 팝업 결과. 취소하면 null.
 class CouponRedeemOutcome {
@@ -445,6 +446,8 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
         ),
       ),
       body: SafeArea(
+        child: // 플립 바깥 화면처럼 키가 작으면 잘리지 않고 스크롤된다.
+        ScrollWhenShort(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
           child: Column(
@@ -651,6 +654,7 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
               ),
             ],
           ),
+        ),
         ),
       ),
     );
