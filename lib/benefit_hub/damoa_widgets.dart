@@ -448,6 +448,7 @@ class DamoaDetailSheet extends StatefulWidget {
     required this.now,
     required this.list,
     required this.position,
+    this.canSave = true,
   });
 
   final HubBenefit benefit;
@@ -455,8 +456,11 @@ class DamoaDetailSheet extends StatefulWidget {
   final String list;
   final int position;
 
+  /// 하트를 그릴지. 로그인 전 둘러보기는 MY 에 못 들어가 모아 볼 곳이 없어 숨긴다(1223 민찬).
+  final bool canSave;
+
   static Future<void> show(BuildContext context, HubBenefit b,
-      {required String list, required int position, DateTime? now}) {
+      {required String list, required int position, DateTime? now, bool canSave = true}) {
     AnalyticsLogger.logEvent(AnalyticsEvents.benefitCardClick,
         parameters: damoaParams(b, list, position));
     return showModalBottomSheet<void>(
@@ -467,7 +471,11 @@ class DamoaDetailSheet extends StatefulWidget {
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (_) => DamoaDetailSheet(
-          benefit: b, now: now ?? DateTime.now(), list: list, position: position),
+          benefit: b,
+          now: now ?? DateTime.now(),
+          list: list,
+          position: position,
+          canSave: canSave),
     );
   }
 
@@ -621,7 +629,7 @@ class _DamoaDetailSheetState extends State<DamoaDetailSheet> {
                             overflow: TextOverflow.ellipsis,
                             style: benefitText(14, FontWeight.w700, BenefitColors.body)),
                       ),
-                      if (b.raw != null)
+                      if (widget.canSave && b.raw != null)
                         IconButton(
                           tooltip: saved ? '저장 풀기' : '저장하기',
                           onPressed: _saves.loaded ? _toggleSave : null,

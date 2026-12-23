@@ -125,6 +125,22 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
+  testWidgets('로그인 전(canSave false)에는 하트가 없다', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => DamoaDetailSheet.show(context, b('a'),
+              list: 'test', position: 0, now: now, canSave: false),
+          child: const Text('열기'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('열기'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('저장하기'), findsNothing);
+    expect(find.byIcon(Icons.favorite_border), findsNothing);
+  });
+
   testWidgets('끝난 혜택 상세: 받는 버튼은 잠그고 끝난 날을 알린다, 원문은 열린다', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: Builder(

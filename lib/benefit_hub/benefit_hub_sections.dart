@@ -54,7 +54,11 @@ class BenefitHubSections extends StatefulWidget {
     this.loading = false,
     this.onRetry,
     this.now,
+    this.canSave = true,
   });
+
+  /// 상세에 하트(저장)를 그릴지 — 로그인 전 둘러보기는 false.
+  final bool canSave;
 
   final BenefitHubFeed feed;
   final String? campus;
@@ -94,7 +98,8 @@ class _BenefitHubSectionsState extends State<BenefitHubSections> {
       widget.partners.onOpenCouncilMatch(b, partner);
       return;
     }
-    DamoaDetailSheet.show(context, b, list: list, position: position, now: _now);
+    DamoaDetailSheet.show(context, b,
+        list: list, position: position, now: _now, canSave: widget.canSave);
   }
 
   void _openList(String title, List<HubBenefit> items, String list) {

@@ -205,6 +205,8 @@ class _GuestBenefitViewState extends State<GuestBenefitView> {
             campus: _campus,
             college: null,
             now: _now,
+            // 로그인 전에는 MY(저장한 혜택)에 못 들어가므로 하트를 숨긴다.
+            canSave: false,
             loading: _loading,
             onPickCollege: () {},
             wouldulikeSection: const SizedBox.shrink(),
