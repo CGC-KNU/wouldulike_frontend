@@ -10,6 +10,9 @@ import '../account/rejoin.dart';
 import '../account/social_sign_in.dart';
 import '../config/analytics_events.dart';
 import '../config/screen_ids.dart';
+import '../consent/consent_form.dart';
+import '../consent/consent_screens.dart';
+import '../consent/consent_service.dart';
 import '../errors/app_error.dart';
 import '../onboarding/onboarding_prefs.dart';
 import '../onboarding/onboarding_style.dart';
@@ -69,6 +72,11 @@ class _PartnerLoginScreenState extends State<PartnerLoginScreen> {
   /// 계정 로그인·로그아웃 중 — 두 번 눌리거나 도중에 닫히지 않게 한다.
   bool _accountBusy = false;
 
+  /// 이 계정에 아직 받지 못한 동의. 받을 것이 없으면 null.
+  ConsentController? _consent;
+  bool _isNewAccount = false;
+  bool _linked = false;
+
   bool get _withAccount => widget.signIn != null;
   bool get _onAccountStep => _withAccount && _account == null;
 
@@ -84,6 +92,7 @@ class _PartnerLoginScreenState extends State<PartnerLoginScreen> {
     _debounce?.cancel();
     _queryController.dispose();
     _pinController.dispose();
+    _consent?.dispose();
     super.dispose();
   }
 
@@ -168,14 +177,21 @@ class _PartnerLoginScreenState extends State<PartnerLoginScreen> {
       }
       await OnboardingPrefs.pullFromServer();
       final linked = await widget.isLinkedAccount();
+      // 일반 모드로 바꿔도 다시 묻지 않도록 매장 확인 전에 동의를 함께 받는다(12/24).
+      final consent = await ConsentService.pending();
       if (!mounted) return;
-      if (linked) {
+      if (linked && consent == null) {
         Navigator.of(context).pop(true);
         return;
       }
       setState(() {
         _account = provider;
         _accountBusy = false;
+        _isNewAccount = data['is_new'] == true;
+        _linked = linked;
+        _consent = consent == null
+            ? null
+            : ConsentController(consent, ConsentSource.owner);
       });
       return;
     } on SignInCancelled {
@@ -208,6 +224,20 @@ class _PartnerLoginScreenState extends State<PartnerLoginScreen> {
     });
   }
 
+  Future<void> _submitConsent() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final consent = _consent;
+    final saved = await consent?.save();
+    if (saved == null || !mounted || !identical(consent, _consent)) return;
+    showConsentResult(messenger, saved);
+    if (_linked) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    setState(() => _consent = null);
+    consent?.dispose();
+  }
+
   Future<void> _signOut() async {
     try {
       await AuthService.logout();
@@ -216,12 +246,14 @@ class _PartnerLoginScreenState extends State<PartnerLoginScreen> {
 
   /// 매장을 확인하지 않고 그만둘 때 — 로그인한 채로 로그인 화면에 돌아가지 않게 로그아웃한다.
   Future<void> _leaveAccount({required bool close}) async {
-    if (_accountBusy || _verifying) return;
+    if (_accountBusy || _verifying || (_consent?.busy ?? false)) return;
     setState(() => _accountBusy = true);
     await _signOut();
     if (!mounted) return;
     _clearSelection();
+    _consent?.dispose();
     setState(() {
+      _consent = null;
       _account = null;
       _accountBusy = false;
       _queryController.clear();
@@ -308,6 +340,10 @@ class _PartnerLoginScreenState extends State<PartnerLoginScreen> {
                 Text(
                   _onAccountStep
                       ? '매장을 운영하는 분만 이용할 수 있어요'
+                      : _consent != null
+                      ? (_isNewAccount
+                          ? '처음 오셨네요. 아래에 동의해 주세요'
+                          : '이용약관과 개인정보처리방침이 새로워졌어요')
                       : '매장을 찾아 고르고 4자리 PIN을 입력하세요',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
@@ -315,7 +351,7 @@ class _PartnerLoginScreenState extends State<PartnerLoginScreen> {
                 ),
                 if (_withAccount) ...[
                   const SizedBox(height: 18),
-                  _Steps(storeStep: !_onAccountStep),
+                  _Steps(storeStep: !_onAccountStep && _consent == null),
                   const SizedBox(height: 18),
                 ] else
                   const SizedBox(height: 28),
@@ -334,6 +370,16 @@ class _PartnerLoginScreenState extends State<PartnerLoginScreen> {
                   ),
                   child: _onAccountStep
                       ? _buildAccountStep()
+                      : _consent != null
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildAccountLine(_account!),
+                            OwnerConsentForm(
+                                controller: _consent!,
+                                onSubmit: _submitConsent),
+                          ],
+                        )
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [

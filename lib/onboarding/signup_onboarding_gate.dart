@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../consent/consent_screens.dart';
 import '../main2.dart';
 import '../profile_setup_screen.dart';
 import 'onboarding_prefs.dart';
@@ -60,10 +61,12 @@ class _SignupOnboardingGateState extends State<SignupOnboardingGate> {
   @override
   Widget build(BuildContext context) {
     if (_needsProfile) {
-      return ProfileSetupScreen(
-        initialProfile: widget.initialProfile,
-        isRequiredFlow: true,
-        onCompleted: _handleProfileCompleted,
+      return ConsentGate(
+        child: ProfileSetupScreen(
+          initialProfile: widget.initialProfile,
+          isRequiredFlow: true,
+          onCompleted: _handleProfileCompleted,
+        ),
       );
     }
     if (_showReward == null) {

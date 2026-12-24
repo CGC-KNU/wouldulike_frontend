@@ -29,6 +29,10 @@ class AnalyticsEvents {
   static const AnalyticsEvent partnerPinLogin = AnalyticsEvent._('partner_pin_login');
   /// 회원 탈퇴가 끝난 순간. withdraw_reason: 고른 이유 코드, 안 골랐으면 none.
   static const AnalyticsEvent accountWithdraw = AnalyticsEvent._('account_withdraw');
+
+  /// 약관 · 광고 수신 동의 저장. entry_point: signup · notice · owner · my, result: success · error.
+  /// 무엇에 동의했는지는 서버에만 남긴다.
+  static const AnalyticsEvent consentSave = AnalyticsEvent._('consent_save');
   static const AnalyticsEvent partnerRequestFailed = AnalyticsEvent._('partner_request_failed');
   static const AnalyticsEvent partnerReportOpenFailed = AnalyticsEvent._('partner_report_open_failed');
   /// 화면에 에러가 나갔다(1210 에러 화면 통일). screen · kind(offline/server/auth/serverMessage/external) ·

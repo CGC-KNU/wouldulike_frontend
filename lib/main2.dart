@@ -8,6 +8,8 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import 'package:new1/map_home/map_home_screen.dart';
 import 'home.dart';
+import 'consent/consent_screens.dart';
+import 'consent/consent_service.dart';
 import 'my.dart';
 import 'package:new1/services/api_client.dart';
 import 'package:new1/services/deep_link_router.dart';
@@ -53,6 +55,11 @@ class _MainAppScreenState extends State<MainAppScreen>
   bool _enteringPartner = false;
   bool _partnerRouteOpen = false;
   bool _initializingMode = true;
+
+  /// 로그인된 채로 업데이트한 사장님에게 파트너 모드보다 먼저 받을 동의(2.7.1).
+  ConsentState? _ownerConsent;
+  Completer<void>? _ownerConsentDone;
+  bool _consentNoticeRunning = false;
   final _partnerShellKey = GlobalKey<PartnerShellState>();
   DeepLinkTarget? _queuedDeepLink;
   bool _handlingDeepLink = false;
@@ -192,6 +199,12 @@ class _MainAppScreenState extends State<MainAppScreen>
         widget.autoEnterPartner &&
         (pending == null || widget.signupGate != null) &&
         _partnerAccess.stores.isNotEmpty) {
+      final consent = await ConsentService.pending();
+      if (!mounted || navigation != _navigationGeneration) return;
+      if (consent != null) {
+        await _askOwnerConsent(consent);
+        if (!mounted || navigation != _navigationGeneration) return;
+      }
       await _enterPartner(revalidate: false);
     }
     if (!mounted || navigation != _navigationGeneration) return;
@@ -200,14 +213,54 @@ class _MainAppScreenState extends State<MainAppScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || navigation != _navigationGeneration) return;
       _logTabView(_selectedIndex);
-      if (pending != null) await _openDeepLink(pending);
+      if (pending != null) {
+        // 링크로 연 매장 상세가 안내 창을 가리지 않게 먼저 묻는다.
+        await _presentConsentNotice();
+        if (!mounted || navigation != _navigationGeneration) return;
+        await _openDeepLink(pending);
+      }
       _presentGeneralOffers();
     });
   }
 
+  Future<void> _askOwnerConsent(ConsentState state) {
+    final done = _ownerConsentDone = Completer<void>();
+    setState(() => _ownerConsent = state);
+    return done.future;
+  }
+
+  void _finishOwnerConsent() {
+    setState(() => _ownerConsent = null);
+    _ownerConsentDone?.complete();
+    _ownerConsentDone = null;
+  }
+
+  /// 아직 동의하지 않은 기존 회원에게 안내 창을 띄운다. 띄웠으면 true.
+  Future<bool> _presentConsentNotice() async {
+    if (_consentNoticeRunning) return true;
+    if (ConsentService.settled) return false;
+    _consentNoticeRunning = true;
+    try {
+      final state = await ConsentService.pending();
+      if (state == null ||
+          !mounted ||
+          _initializingMode ||
+          _partnerRouteOpen ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return false;
+      }
+      await showConsentNotice(context, state);
+      return true;
+    } finally {
+      _consentNoticeRunning = false;
+    }
+  }
+
   void _presentGeneralOffers() {
     if (!mounted || _initializingMode || _partnerRouteOpen) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // 안내 창을 띄운 직후에는 홈 팝업을 겹쳐 띄우지 않는다.
+      if (await _presentConsentNotice()) return;
       if (mounted &&
           !_initializingMode &&
           !_partnerRouteOpen &&
@@ -439,6 +492,10 @@ class _MainAppScreenState extends State<MainAppScreen>
   @override
   Widget build(BuildContext context) {
     if (_initializingMode) {
+      final consent = _ownerConsent;
+      if (consent != null) {
+        return OwnerConsentScreen(state: consent, onDone: _finishOwnerConsent);
+      }
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     // 선택된 탭: 기존 남색 유지, 미선택 탭: 좀 더 투명하게 표시

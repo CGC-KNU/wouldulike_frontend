@@ -13,6 +13,7 @@ import 'package:new1/profile_setup_screen.dart';
 import 'package:new1/favorite_restaurants_screen.dart';
 
 import 'account/withdrawal_screen.dart';
+import 'consent/consent_settings.dart';
 import 'services/auth_service.dart';
 import 'services/coupon_service.dart';
 import 'services/kakao_share_service.dart';
@@ -755,6 +756,9 @@ class _MyScreenState extends State<MyScreen> {
             onTap: _openNotificationSettings,
             indent: _kItemIndent,
           ),
+          if (isKakaoLoggedIn)
+            const ConsentSettings(
+                titleStyle: _kItemTitleStyle, indent: _kItemIndent),
           const SizedBox(height: 24),
           _buildSectionHeader('친구 초대'),
           _buildMenuRow(
