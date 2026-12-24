@@ -1,4 +1,4 @@
-import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:app_settings/app_settings.dart';
 import 'package:flutter/material.dart';
@@ -6,12 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:kakao_flutter_sdk_user/kakao_flutter_sdk_user.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:new1/config/analytics_events.dart';
 import 'package:new1/utils/analytics_logger.dart';
 import 'package:new1/profile_setup_screen.dart';
 import 'package:new1/favorite_restaurants_screen.dart';
 
-import 'services/api_client.dart';
+import 'account/withdrawal_screen.dart';
 import 'services/auth_service.dart';
 import 'services/coupon_service.dart';
 import 'services/kakao_share_service.dart';
@@ -44,12 +45,27 @@ const TextStyle _kPlaceholderItemStyle = TextStyle(
 
 const double _kItemIndent = 16;
 
+/// 2026-12-18 시행 방침. 앱스토어·플레이 등록 주소도 이 주소로 맞춘다.
+const String kPrivacyPolicyUrl = 'https://wouldulike.kr/privacy';
+
 class MyScreen extends StatefulWidget {
-  const MyScreen({super.key, this.onTryPartnerMode});
+  const MyScreen({
+    super.key,
+    this.onTryPartnerMode,
+    this.isPartner = false,
+    this.partnerStores = const [],
+  });
 
   /// '파트너 모드' 진입 시도. 권한을 확인하고 점주면 바로 들어간 뒤 결과를 돌려준다.
   /// null 이면 메뉴를 숨긴다(메인 탭 밖에서 MY 를 띄울 때).
   final Future<PartnerAccess> Function()? onTryPartnerMode;
+
+  /// 파트너 계정인가. 손님에게는 파트너 모드 줄을 보이지 않는다. 새 사장님이 매장을 처음 연결하는 길은
+  /// 로그인 화면·소개 첫 장의 「사장님 로그인」이다(12/19).
+  final bool isPartner;
+
+  /// 이 계정에 붙은 매장 — 탈퇴 화면에서 권한이 사라진다고 알릴 때 쓴다.
+  final List<PartnerStore> partnerStores;
 
   @override
   State<MyScreen> createState() => _MyScreenState();
@@ -61,7 +77,6 @@ class _MyScreenState extends State<MyScreen> {
   bool _isInviteLoading = false;
   bool _isShareInProgress = false;
   bool _isKakaoLogoutInProgress = false;
-  bool _isAccountDeleteInProgress = false;
   bool _isPartnerCheckInProgress = false;
   String? inviteCode;
   Object? _inviteError;
@@ -157,294 +172,30 @@ class _MyScreenState extends State<MyScreen> {
     );
   }
 
-  Future<bool> _showAccountDeleteFirstConfirmDialog() async {
-    if (!mounted) return false;
-    final result = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) {
-        return Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 16),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 360),
-            child: Container(
-              width: 358,
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
-              decoration: ShapeDecoration(
-                color: const Color(0xFFF2F2F2),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(15),
-                ),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '계정 삭제',
-                    style: TextStyle(
-                      color: Color(0xFF39393E),
-                      fontSize: 19,
-                      fontFamily: 'Pretendard',
-                      fontWeight: FontWeight.w800,
-                      height: 1.21,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  const SizedBox(
-                    width: 330,
-                    child: Text(
-                      '계정을 삭제하면 쿠폰/스탬프 내역 등 계정 데이터가 함께 정리되며 되돌릴 수 없어요.\n\n계속 진행할까요?',
-                      style: TextStyle(
-                        color: Color(0xFF39393E),
-                        fontSize: 15,
-                        fontFamily: 'Pretendard',
-                        fontWeight: FontWeight.w500,
-                        height: 1.20,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () =>
-                              Navigator.of(dialogContext).pop(false),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            foregroundColor: const Color(0xFF39393E),
-                            side: const BorderSide(color: Color(0xFFBABAC0)),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            textStyle: const TextStyle(
-                              fontFamily: 'Pretendard',
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
-                            ),
-                          ),
-                          child: const Text('취소'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: () =>
-                              Navigator.of(dialogContext).pop(true),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF1C203C),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 13),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(15),
-                            ),
-                            elevation: 0,
-                            textStyle: const TextStyle(
-                              fontFamily: 'Pretendard',
-                              fontWeight: FontWeight.w700,
-                              fontSize: 16,
-                              letterSpacing: -0.32,
-                            ),
-                          ),
-                          child: const Text('계속'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-    return result ?? false;
-  }
-
-  Future<bool> _showAccountDeleteSecondConfirmDialog() async {
-    if (!mounted) return false;
-    final result = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) {
-        return Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 16),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 360),
-            child: Container(
-              width: 358,
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
-              decoration: ShapeDecoration(
-                color: const Color(0xFFF2F2F2),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(15),
-                ),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '정말로 삭제할까요?',
-                    style: TextStyle(
-                      color: Color(0xFF39393E),
-                      fontSize: 19,
-                      fontFamily: 'Pretendard',
-                      fontWeight: FontWeight.w800,
-                      height: 1.21,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  const SizedBox(
-                    width: 330,
-                    child: Text(
-                      '이 작업은 되돌릴 수 없어요.\n계정을 삭제하시겠어요?',
-                      style: TextStyle(
-                        color: Color(0xFF39393E),
-                        fontSize: 15,
-                        fontFamily: 'Pretendard',
-                        fontWeight: FontWeight.w500,
-                        height: 1.20,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () =>
-                              Navigator.of(dialogContext).pop(false),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            foregroundColor: const Color(0xFF39393E),
-                            side: const BorderSide(color: Color(0xFFBABAC0)),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            textStyle: const TextStyle(
-                              fontFamily: 'Pretendard',
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
-                            ),
-                          ),
-                          child: const Text('취소'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: () =>
-                              Navigator.of(dialogContext).pop(true),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFFB91C1C),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 13),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(15),
-                            ),
-                            elevation: 0,
-                            textStyle: const TextStyle(
-                              fontFamily: 'Pretendard',
-                              fontWeight: FontWeight.w700,
-                              fontSize: 16,
-                              letterSpacing: -0.32,
-                            ),
-                          ),
-                          child: const Text('삭제'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-    return result ?? false;
-  }
-
-  Future<void> _handleAccountDelete() async {
-    if (_isAccountDeleteInProgress) return;
+  Future<void> _openWithdrawal() async {
     if (!isKakaoLoggedIn) {
       _promptLoginRequired();
       return;
     }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: ScreenIds.myWithdrawal),
+        builder: (_) => WithdrawalScreen(
+          ownerStoreNames: [for (final s in widget.partnerStores) s.name],
+        ),
+      ),
+    );
+  }
 
-    final first = await _showAccountDeleteFirstConfirmDialog();
-    if (!first) return;
-    final second = await _showAccountDeleteSecondConfirmDialog();
-    if (!second) return;
-
-    if (!mounted) return;
-    setState(() {
-      _isAccountDeleteInProgress = true;
-    });
-
+  Future<void> _openPrivacyPolicy() async {
+    var opened = false;
     try {
-      await UserService.deleteMyAccount();
-      await AuthService.logout();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('계정이 삭제되었어요.')),
-      );
-      Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
-    } on ApiAuthException catch (e) {
-      try {
-        await AuthService.logout();
-      } catch (_) {}
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
-      Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
-    } on ApiHttpException catch (e) {
-      String message;
-      if (e.statusCode == 401) {
-        message = '세션이 만료되었어요. 다시 로그인해 주세요.';
-        try {
-          await AuthService.logout();
-        } catch (_) {}
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message)),
-        );
-        Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
-        return;
-      }
-
-      final detail = _extractDetailMessage(e.body);
-      if (e.statusCode >= 500) {
-        message = '일시적인 오류로 탈퇴에 실패했어요. 잠시 후 다시 시도해주세요.';
-      } else {
-        message = detail ?? '계정 삭제에 실패했어요. 잠시 후 다시 시도해주세요.';
-      }
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
-    } on ApiNetworkException catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('네트워크 오류로 탈퇴에 실패했어요. 잠시 후 다시 시도해주세요.')),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('계정 삭제에 실패했어요. 잠시 후 다시 시도해주세요.')),
-      );
-    } finally {
-      if (!mounted) return;
-      setState(() {
-        _isAccountDeleteInProgress = false;
-      });
-      await _refreshLoginState();
-    }
+      opened = await launchUrl(Uri.parse(kPrivacyPolicyUrl),
+          mode: LaunchMode.externalApplication);
+    } catch (_) {}
+    if (opened || !mounted) return;
+    showErrorSnack(context, const AppError(AppErrorKind.external),
+        screen: ScreenIds.my, text: '개인정보처리방침을 열지 못했어요. 잠시 후 다시 시도해 주세요');
   }
 
   Future<String?> _loadInviteCode() async {
@@ -473,17 +224,6 @@ class _MyScreenState extends State<MyScreen> {
       if (mounted) setState(() {});
       return null;
     }
-  }
-
-  String? _extractDetailMessage(String body) {
-    try {
-      final decoded = jsonDecode(body);
-      if (decoded is Map<String, dynamic>) {
-        if (decoded['detail'] != null) return decoded['detail'].toString();
-        if (decoded['message'] != null) return decoded['message'].toString();
-      }
-    } catch (_) {}
-    return null;
   }
 
   Future<void> _copyInviteCode() async {
@@ -710,6 +450,28 @@ class _MyScreenState extends State<MyScreen> {
     );
   }
 
+  /// 무엇으로 로그인했는지 — 탈퇴·재로그인 때 어느 계정인지 헷갈리지 않게.
+  String? get _linkedAccount {
+    if (_kakaoId != null && _kakaoId!.isNotEmpty) return '카카오';
+    if (_appleId != null && _appleId!.isNotEmpty) return 'Apple';
+    return null;
+  }
+
+  Widget _buildPartnerRow(String label) {
+    return _buildMenuRow(
+      leading: Text(label, style: _kItemTitleStyle),
+      trailing: _isPartnerCheckInProgress
+          ? const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : _buildChevron(),
+      onTap: _isPartnerCheckInProgress ? null : _tryPartnerMode,
+      indent: _kItemIndent,
+    );
+  }
+
   Widget _buildAccountTile() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -735,6 +497,12 @@ class _MyScreenState extends State<MyScreen> {
           onTap: isKakaoLoggedIn ? _openProfileSetup : _navigateToLoginScreen,
           indent: _kItemIndent,
         ),
+        if (isKakaoLoggedIn && _linkedAccount != null)
+          _buildMenuRow(
+            leading: const Text('연결된 계정', style: _kItemTitleStyle),
+            trailing: Text(_linkedAccount!, style: _kPlaceholderItemStyle),
+            indent: _kItemIndent,
+          ),
         // 우주라이크 ID 표시 (로그인 상태일 때만, 프로필 설정과 시작점 맞춤)
         if (isKakaoLoggedIn &&
             ((_kakaoId != null && _kakaoId!.isNotEmpty) ||
@@ -756,22 +524,16 @@ class _MyScreenState extends State<MyScreen> {
           ),
         if (isKakaoLoggedIn)
           _buildMenuRow(
-            leading: Text(
-              '계정 삭제',
-              style: const TextStyle(
+            leading: const Text(
+              '회원 탈퇴',
+              style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w500,
                 color: Color(0xFF6B7280),
               ),
             ),
-            trailing: _isAccountDeleteInProgress
-                ? const SizedBox(
-                    height: 20,
-                    width: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : _buildChevron(),
-            onTap: _isAccountDeleteInProgress ? null : _handleAccountDelete,
+            trailing: _buildChevron(),
+            onTap: _openWithdrawal,
             indent: _kItemIndent,
           ),
       ],
@@ -968,11 +730,12 @@ class _MyScreenState extends State<MyScreen> {
         toolbarHeight: 0,
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(
+        // 떠 있는 탭바(extendBody)가 마지막 줄을 가리지 않게 — 기기마다 다른 바 높이를 그대로 받는다.
+        padding: EdgeInsets.fromLTRB(
           24,
           20,
           24,
-          140, // 제휴/혜택, 홈과 동일하게 하단 바 높이만큼 여백 부여
+          math.max(140, MediaQuery.paddingOf(context).bottom + 32),
         ),
         children: [
           _buildSectionHeader('계정 정보'),
@@ -1016,21 +779,10 @@ class _MyScreenState extends State<MyScreen> {
           const SizedBox(height: 8),
           _buildReferralAcceptTile(),
           _buildInviteCodeInline(),
-          if (widget.onTryPartnerMode != null) ...[
+          if (widget.onTryPartnerMode != null && widget.isPartner) ...[
             const SizedBox(height: 24),
             _buildSectionHeader('사장님'),
-            _buildMenuRow(
-              leading: const Text('파트너 모드로 전환', style: _kItemTitleStyle),
-              trailing: _isPartnerCheckInProgress
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : _buildChevron(),
-              onTap: _isPartnerCheckInProgress ? null : _tryPartnerMode,
-              indent: _kItemIndent,
-            ),
+            _buildPartnerRow('파트너 모드로 전환'),
           ],
           const SizedBox(height: 24),
           _buildSectionHeader('고객 지원'),
@@ -1038,6 +790,12 @@ class _MyScreenState extends State<MyScreen> {
             leading: const Text('카카오톡 1대1 문의', style: _kItemTitleStyle),
             trailing: _buildChevron(),
             onTap: _openKakaoTalkInquiry,
+            indent: _kItemIndent,
+          ),
+          _buildMenuRow(
+            leading: const Text('개인정보처리방침', style: _kItemTitleStyle),
+            trailing: _buildChevron(),
+            onTap: _openPrivacyPolicy,
             indent: _kItemIndent,
           ),
           _buildMenuRow(

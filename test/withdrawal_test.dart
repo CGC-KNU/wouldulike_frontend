@@ -1,0 +1,268 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:new1/account/rejoin.dart';
+import 'package:new1/account/social_sign_in.dart';
+import 'package:new1/account/withdrawal_done_screen.dart';
+import 'package:new1/account/withdrawal_screen.dart';
+import 'package:new1/my.dart';
+import 'package:new1/partner/partner_access_controller.dart';
+import 'package:new1/services/app_session.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'castor/harness.dart';
+
+void main() {
+  final shots = Platform.environment['CASTOR_SHOTS_DIR'] != null;
+  final previous = HttpOverrides.current;
+  setUpAll(() async {
+    HttpOverrides.global = CastorHttpOverrides();
+    if (shots) await loadCastorFonts();
+  });
+  tearDownAll(() => HttpOverrides.global = previous);
+  setUp(() {
+    AppSession.changing = false;
+    FakeBackend.reset();
+    PackageInfo.setMockInitialValues(
+        appName: 't',
+        packageName: 't',
+        version: '2.7.0',
+        buildNumber: '1',
+        buildSignature: '');
+    SharedPreferences.setMockInitialValues({
+      'jwt_access_token': 'a',
+      'jwt_refresh_token': 'r',
+      'user_id': 1,
+      'kakao_logged_in': true,
+      'user_kakao_id': '1',
+    });
+    FakeBackend.routes['GET /api/coupons/my/'] = (_) => [
+          for (var i = 0; i < 3; i++)
+            {'code': 'C$i', 'status': 'ISSUED', 'restaurant_id': 1}
+        ];
+    FakeBackend.routes['GET /api/coupons/stamps/my/all/'] = (_) => {
+          'results': [
+            {
+              'restaurant_id': 1,
+              'status': {'current': 4, 'target': 10}
+            },
+            {
+              'restaurant_id': 2,
+              'status': {'current': 2, 'target': 10}
+            },
+            {
+              'restaurant_id': 3,
+              'status': {'current': 0, 'target': 10}
+            },
+          ]
+        };
+    FakeBackend.routes['GET /api/users/me/favorites'] = (_) => {
+          'restaurant_ids': [1, 2, 3, 4]
+        };
+    FakeBackend.routes['GET /api/wallet/overview/'] = (_) => {
+          'mileage': {'balance': 3200, 'month_earned': 0},
+          'coupons': {'usable': 3},
+          'stamps': {'active_stores': 2}
+        };
+    FakeBackend.routes['GET /api/raffles/my/'] = (_) => {
+          'results': [
+            for (final status in ['OPEN', 'CLOSED', 'DRAWN'])
+              {'raffle_id': 1, 'title': '식사권', 'status': status}
+          ]
+        };
+    FakeBackend.routes['GET /api/coupons/invite/my/'] =
+        (_) => {'code': 'SPACE24'};
+  });
+
+  Future<void> open(WidgetTester tester, Widget screen) async {
+    setPhone(tester);
+    await tester.pumpWidget(castorApp(routes: {
+      '/': (_) => screen,
+      '/login': (_) => const Scaffold(body: Text('로그인 화면')),
+    }));
+    await letItLoad(tester);
+  }
+
+  /// 목록이 길어 아래쪽은 스크롤해야 만들어진다.
+  Future<void> show(WidgetTester tester, Finder target) async {
+    await tester.scrollUntilVisible(target, 120,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  Finder button() => find.widgetWithText(FilledButton, '탈퇴하기');
+  bool enabled(WidgetTester t) =>
+      t.widget<FilledButton>(button()).onPressed != null;
+  int deletes() => FakeBackend.log
+      .where((l) => l.startsWith('DELETE /api/users/me/'))
+      .length;
+
+  Future<void> agreeAndGo(WidgetTester tester) async {
+    final row = find.text('위 내용을 확인했고, 탈퇴에 동의해요');
+    await show(tester, row);
+    await tester.tap(row);
+    await tester.pump();
+    await tester.tap(button());
+    await letItLoad(tester);
+  }
+
+  testWidgets('잃는 것을 숫자로 보여 주고, 동의해야 탈퇴할 수 있다', (tester) async {
+    FakeBackend.routes['DELETE /api/users/me/'] = (_) => {
+          'ok': true,
+          'unlinked': {'kakao': 'ok'},
+          'rejoin_date': '2026-12-31',
+        };
+    await open(tester, const WithdrawalScreen());
+    expect(find.text('4곳'), findsOneWidget);
+    // 추첨이 끝난 응모(DRAWN)는 세지 않는다.
+    expect(find.text('3,200M · 2건'), findsOneWidget);
+    expect(find.text('SPACE24'), findsOneWidget);
+    expect(find.text('카카오 연결도 함께 끊어요'), findsOneWidget);
+    if (shots) await captureScreen(tester, 'withdrawal_first');
+    expect(find.text('3장'), findsOneWidget);
+    expect(find.text('6개 · 2곳'), findsOneWidget);
+    expect(enabled(tester), isFalse);
+    if (shots) {
+      await show(tester, find.text('자주 안 써요'));
+      await tester.tap(find.text('자주 안 써요'));
+      await show(tester, find.text('위 내용을 확인했고, 탈퇴에 동의해요'));
+      await tester.tap(find.text('위 내용을 확인했고, 탈퇴에 동의해요'));
+      await tester.pump();
+      await captureScreen(tester, 'withdrawal');
+      await tester.tap(find.text('위 내용을 확인했고, 탈퇴에 동의해요'));
+      await tester.pump();
+    }
+    await agreeAndGo(tester);
+    expect(deletes(), 1);
+    expect(find.byType(WithdrawalDoneScreen), findsOneWidget);
+    expect(find.textContaining('12월 31일부터 다시 가입할 수 있어요.'), findsOneWidget);
+    expect(find.textContaining('직접 끊어 주세요'), findsNothing);
+    if (shots) await captureScreen(tester, 'withdrawal_done');
+    expect(
+        (await SharedPreferences.getInstance()).getString('jwt_access_token'),
+        isNull);
+    // 뒤로 가기도 로그인 화면으로 — 이미 계정이 없다.
+    await tester.binding.handlePopRoute();
+    await letItLoad(tester);
+    expect(find.text('로그인 화면'), findsOneWidget);
+  });
+
+  testWidgets('숫자를 못 불러와도 탈퇴할 수 있다', (tester) async {
+    FakeBackend.routes.clear();
+    FakeBackend.routes['DELETE /api/users/me/'] = (_) => {'ok': true};
+    await open(tester, const WithdrawalScreen());
+    expect(find.text('모두'), findsNWidgets(4));
+    expect(find.text('삭제'), findsOneWidget);
+    await agreeAndGo(tester);
+    // 옛 서버는 재가입 날짜를 주지 않는다 — 날짜 문장만 빠진다.
+    expect(find.text('탈퇴가 완료됐어요'), findsOneWidget);
+    expect(find.textContaining('다시 가입할 수 있어요'), findsNothing);
+    await tester.tap(find.text('확인'));
+    await letItLoad(tester);
+    expect(find.text('로그인 화면'), findsOneWidget);
+  });
+
+  testWidgets('서버가 실패하면 로그인한 채로 남고 다시 누를 수 있다', (tester) async {
+    FakeBackend.routes['DELETE /api/users/me/'] = (_) =>
+        FakeResponse.json({'detail': 'failed to delete account'}, status: 500);
+    await open(tester, const WithdrawalScreen());
+    await agreeAndGo(tester);
+    expect(find.byType(WithdrawalScreen), findsOneWidget);
+    expect(enabled(tester), isTrue);
+    expect(find.textContaining('failed to delete'), findsNothing);
+    expect(
+        (await SharedPreferences.getInstance()).getString('jwt_access_token'),
+        isNotNull);
+  });
+
+  testWidgets('Apple 연결을 못 끊었으면 직접 끊는 법을 알려 준다', (tester) async {
+    FakeBackend.routes['DELETE /api/users/me/'] = (_) => {
+          'ok': true,
+          'unlinked': {'apple': 'no_token'}
+        };
+    await open(tester, const WithdrawalScreen());
+    await agreeAndGo(tester);
+    expect(find.text('Apple 연결은 직접 끊어 주세요'), findsOneWidget);
+    expect(find.textContaining('Apple로 로그인'), findsOneWidget);
+    if (shots) await captureScreen(tester, 'withdrawal_unlink');
+    await tester.tap(find.text('확인'));
+    await letItLoad(tester);
+    expect(find.text('로그인 화면'), findsOneWidget);
+  });
+
+  test('연결 해제 안내는 못 끊은 것이 있을 때만', () {
+    expect(unlinkFailed(null), isNull); // 옛 서버
+    expect(unlinkFailed({'kakao': 'ok'}), isNull);
+    expect(unlinkFailed({'kakao': 'failed'}), SocialProvider.kakao);
+    expect(unlinkFailed({'apple': 'no_token'}), SocialProvider.apple);
+  });
+
+  test('재가입 날짜는 한국 날짜로 읽는다', () {
+    expect(rejoinDayLabel('2027-01-05'), '1월 5일');
+    expect(rejoinDayLabel(null), isNull);
+    expect(rejoinDayLabel('soon'), isNull);
+    // 한국은 이미 12/25 이다.
+    expect(expectedRejoinDayLabel(DateTime.utc(2026, 12, 24, 15, 30)), '1월 1일');
+    expect(
+        expectedRejoinDayLabel(DateTime.utc(2026, 12, 24, 14, 30)), '12월 31일');
+  });
+
+  testWidgets('알림 설정은 「알림이 많아요」를 골랐을 때만 보인다', (tester) async {
+    await open(tester, const WithdrawalScreen());
+    expect(find.text('알림 설정 열기 ›'), findsNothing);
+    await show(tester, find.text('알림이 많아요'));
+    await tester.tap(find.text('알림이 많아요'));
+    await tester.pump();
+    expect(find.text('알림 설정 열기 ›'), findsOneWidget);
+    if (shots) {
+      await show(tester, find.text('위 내용을 확인했고, 탈퇴에 동의해요'));
+      await captureScreen(tester, 'withdrawal_push');
+    }
+    await tester.tap(find.text('다른 앱을 써요'));
+    await tester.pump();
+    expect(find.text('알림 설정 열기 ›'), findsNothing);
+  });
+
+  testWidgets('사장님 계정이면 권한이 사라진다고 알린다', (tester) async {
+    await open(
+        tester, const WithdrawalScreen(ownerStoreNames: ['매장 A', '매장 B']));
+    await show(tester, find.text('담당자에게 문의 ›'));
+    expect(find.text('매장 A 외 1곳 파트너 계정이에요'), findsOneWidget);
+    if (shots) await captureScreen(tester, 'withdrawal_owner');
+  });
+
+  testWidgets('MY: 손님에게는 사장님 메뉴가 없다', (tester) async {
+    Future<PartnerAccess> enter() async => PartnerAccess.nonOwner;
+    await open(tester, MyScreen(onTryPartnerMode: enter));
+    expect(find.text('연결된 계정'), findsOneWidget);
+    expect(find.text('카카오'), findsOneWidget);
+    expect(find.text('파트너 모드로 전환'), findsNothing);
+    expect(find.text('계정 삭제'), findsNothing);
+    if (shots) await captureScreen(tester, 'my_top');
+    await tester.drag(find.byType(ListView), const Offset(0, -900));
+    await letItLoad(tester);
+    expect(find.text('사장님 로그인'), findsNothing);
+    expect(find.text('파트너 모드로 전환'), findsNothing);
+    expect(find.text('개인정보처리방침'), findsOneWidget);
+    if (shots) await captureScreen(tester, 'my_bottom');
+  });
+
+  testWidgets('MY: 점주에게는 파트너 모드로 전환이 보인다', (tester) async {
+    Future<PartnerAccess> enter() async => PartnerAccess.owner;
+    await open(tester, MyScreen(onTryPartnerMode: enter, isPartner: true));
+    await tester.drag(find.byType(ListView), const Offset(0, -900));
+    await letItLoad(tester);
+    expect(find.text('파트너 모드로 전환'), findsOneWidget);
+    expect(find.text('사장님 로그인'), findsNothing);
+  });
+
+  testWidgets('MY: 회원 탈퇴를 누르면 탈퇴 화면이 열린다', (tester) async {
+    await open(tester, const MyScreen());
+    await tester.tap(find.text('회원 탈퇴'));
+    await letItLoad(tester);
+    expect(find.byType(WithdrawalScreen), findsOneWidget);
+    expect(deletes(), 0);
+  });
+}
