@@ -730,12 +730,13 @@ class _MyScreenState extends State<MyScreen> {
         toolbarHeight: 0,
       ),
       body: ListView(
-        // 떠 있는 탭바(extendBody)가 마지막 줄을 가리지 않게 — 기기마다 다른 바 높이를 그대로 받는다.
+        // 떠 있는 탭바가 마지막 줄을 가리지 않게. paddingOf 는 쓰지 않는다 — 탭바 위젯이 화면 전체 높이를
+        // 차지해(extendBody) 그 값이 화면 높이만큼 커지고, 아래로 빈 화면이 생긴다.
         padding: EdgeInsets.fromLTRB(
           24,
           20,
           24,
-          math.max(140, MediaQuery.paddingOf(context).bottom + 32),
+          math.max(140, MediaQuery.viewPaddingOf(context).bottom + 108),
         ),
         children: [
           _buildSectionHeader('계정 정보'),

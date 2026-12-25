@@ -9,6 +9,7 @@ import 'package:new1/account/withdrawal_screen.dart';
 import 'package:new1/my.dart';
 import 'package:new1/partner/partner_access_controller.dart';
 import 'package:new1/services/app_session.dart';
+import 'package:new1/widgets/liquid_glass_bottom_bar.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -256,6 +257,38 @@ void main() {
     await letItLoad(tester);
     expect(find.text('파트너 모드로 전환'), findsOneWidget);
     expect(find.text('사장님 로그인'), findsNothing);
+  });
+
+  testWidgets('MY: 끝까지 내려도 탭바 아래로 빈 화면이 생기지 않는다', (tester) async {
+    // 탭바 위젯은 화면 전체 높이를 차지한다 — 실제 앱(main2)처럼 extendBody 로 함께 띄운다
+    await open(
+      tester,
+      Scaffold(
+        extendBody: true,
+        body: const MyScreen(),
+        bottomNavigationBar: LiquidGlassBottomBar(
+          tabs: const [
+            LiquidGlassTab(label: '홈', assetPath: 'a'),
+            LiquidGlassTab(label: 'MY', assetPath: 'b'),
+          ],
+          selectedIndex: 1,
+          onTap: (_) {},
+          iconBuilder: (_, __) => const SizedBox(),
+          selectedColor: Colors.black,
+          unselectedColor: Colors.grey,
+          selectedLabelStyle: const TextStyle(fontSize: 11),
+          unselectedLabelStyle: const TextStyle(fontSize: 11),
+        ),
+      ),
+    );
+    final list = find.descendant(
+        of: find.byType(MyScreen), matching: find.byType(Scrollable));
+    final position = tester.state<ScrollableState>(list.first).position;
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pump(const Duration(milliseconds: 300));
+    final last = tester.getBottomLeft(find.textContaining('앱 버전')).dy;
+    final screen = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    expect(screen - last, inInclusiveRange(100, 220));
   });
 
   testWidgets('MY: 회원 탈퇴를 누르면 탈퇴 화면이 열린다', (tester) async {
