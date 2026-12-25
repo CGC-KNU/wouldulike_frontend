@@ -27,6 +27,8 @@ class AnalyticsEvents {
   static const AnalyticsEvent partnerModeEntryTry = AnalyticsEvent._('partner_mode_entry_try');
   /// 파트너 모드 로그인(매장 PIN). result: success / wrongPin / locked / blocked / failed.
   static const AnalyticsEvent partnerPinLogin = AnalyticsEvent._('partner_pin_login');
+  /// 회원 탈퇴가 끝난 순간. withdraw_reason: 고른 이유 코드, 안 골랐으면 none.
+  static const AnalyticsEvent accountWithdraw = AnalyticsEvent._('account_withdraw');
   static const AnalyticsEvent partnerRequestFailed = AnalyticsEvent._('partner_request_failed');
   static const AnalyticsEvent partnerReportOpenFailed = AnalyticsEvent._('partner_report_open_failed');
   /// 화면에 에러가 나갔다(1210 에러 화면 통일). screen · kind(offline/server/auth/serverMessage/external) ·
@@ -264,6 +266,7 @@ class AnalyticsEvents {
   static const String paramWithStamp = 'with_stamp';
   /// 처리 결과 (success · cancelled · error 등)
   static const String paramResult = 'result';
+  static const String paramWithdrawReason = 'withdraw_reason';
 
   // ===== 로그인 =====
   static const String paramMethod = 'method';

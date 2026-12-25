@@ -7,6 +7,7 @@ import 'onboarding_style.dart';
 import 'widgets/animated_reveal_text.dart';
 import '../widgets/coupon_ticket_card.dart';
 import '../config/screen_ids.dart';
+import '../partner/owner_login_entry.dart';
 
 // 좌상단 굵은 헤드라인 (메시지 컷 공용)
 const TextStyle _headline = TextStyle(
@@ -162,9 +163,17 @@ class _OnboardingIntroScreenState extends State<OnboardingIntroScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
+                Row(
+                  children: [
+                  // 앱을 처음 깐 사장님은 소개·룰렛을 지나지 않고 바로 들어간다(12/20).
+                  if (_step == 0 &&
+                      widget.variant == OnboardingIntroVariant.newUser)
+                    Transform.translate(
+                      offset: const Offset(-10, 0),
+                      child: const OwnerLoginButton(color: Color(0xFF4E5968)),
+                    ),
+                  const Spacer(),
+                  TextButton(
                     onPressed: () => _finish(skipped: true),
                     style: TextButton.styleFrom(
                       foregroundColor: OnboardingStyle.muted,
@@ -176,6 +185,7 @@ class _OnboardingIntroScreenState extends State<OnboardingIntroScreen> {
                     ),
                     child: const Text('건너뛰기'),
                   ),
+                  ],
                 ),
                 Expanded(child: _buildMessageCut(cut)),
                 _buildDots(),

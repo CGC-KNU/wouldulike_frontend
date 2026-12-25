@@ -19,7 +19,18 @@ import 'package:new1/coupon/limited_coupon_offer_flow.dart';
 import 'package:new1/widgets/liquid_glass_bottom_bar.dart';
 
 class MainAppScreen extends StatefulWidget {
-  const MainAppScreen({super.key, this.partnerAccess});
+  const MainAppScreen({
+    super.key,
+    this.partnerAccess,
+    this.autoEnterPartner = true,
+    this.signupGate,
+  });
+
+  /// 매장이 붙은 계정이면 열자마자 파트너 모드로 들어갈지.
+  final bool autoEnterPartner;
+
+  /// 학생용 가입(닉네임·학교)을 아직 안 한 사장님이면, 일반 모드를 처음 쓸 때 보여 줄 화면.
+  final Widget? signupGate;
 
   final PartnerAccessController? partnerAccess;
 
@@ -89,7 +100,9 @@ class _MainAppScreenState extends State<MainAppScreen>
       final wasOpen = _partnerRouteOpen;
       _enteringPartner = false;
       _partnerRouteOpen = false;
-      if (mounted && (wasOpen || !_initializingMode)) {
+      if (mounted && wasOpen && widget.signupGate != null) {
+        _openSignupGate();
+      } else if (mounted && (wasOpen || !_initializingMode)) {
         // A cancelled link can supersede _initializeMode while this route is
         // open. Returning from partner mode must still finish initialization.
         setState(() => _initializingMode = false);
@@ -130,6 +143,19 @@ class _MainAppScreenState extends State<MainAppScreen>
     return result;
   }
 
+  bool _signupGateOpened = false;
+
+  /// 이 화면을 가입 화면으로 바꾼다. 로그아웃·탈퇴로 이미 걷힌 화면이면 아무것도 하지 않는다.
+  void _openSignupGate() {
+    final route = ModalRoute.of(context);
+    if (_signupGateOpened || route == null || !route.isActive) return;
+    _signupGateOpened = true;
+    Navigator.of(context).replace(
+      oldRoute: route,
+      newRoute: MaterialPageRoute<void>(builder: (_) => widget.signupGate!),
+    );
+  }
+
   Future<void> _waitForEntryTransition(ModalRoute<dynamic> route) async {
     final animation = route.animation;
     if (animation == null || animation.status == AnimationStatus.completed) {
@@ -162,10 +188,14 @@ class _MainAppScreenState extends State<MainAppScreen>
     // An explicit destination keeps its existing deep-link behavior. Otherwise
     // enter once per app screen; periodic checks must not undo a manual switch.
     // 붙은 매장 없이 '모든 매장 계정'(팀)만인 경우는 자동으로 들이지 않는다 — MY 에서 들어간다.
-    if (owner && pending == null && _partnerAccess.stores.isNotEmpty) {
+    if (owner &&
+        widget.autoEnterPartner &&
+        (pending == null || widget.signupGate != null) &&
+        _partnerAccess.stores.isNotEmpty) {
       await _enterPartner(revalidate: false);
     }
     if (!mounted || navigation != _navigationGeneration) return;
+    if (widget.signupGate != null) return _openSignupGate();
     setState(() => _initializingMode = false);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || navigation != _navigationGeneration) return;
@@ -352,7 +382,11 @@ class _MainAppScreenState extends State<MainAppScreen>
         // 파트너 모드 스위치는 이벤트 탭이 아니라 지도 홈 로고 줄 오른쪽에 있다.
         return const HomeContent();
       case AppTab.my:
-        return MyScreen(onTryPartnerMode: _tryEnterPartner);
+        return MyScreen(
+          onTryPartnerMode: _tryEnterPartner,
+          isPartner: _partnerAccess.isOwner,
+          partnerStores: _partnerAccess.stores,
+        );
       default:
         return const SizedBox.shrink();
     }

@@ -10,7 +10,7 @@ class ScreenIds {
   static const String partnerBenefits = 'partner.benefits';
   static const String partnerContent = 'partner.content';
   static const String partnerReports = 'partner.reports';
-  /// 파트너 모드 로그인(매장 검색 + PIN). MY → '파트너 모드로 전환'.
+  /// 사장님 로그인(계정 → 매장 검색 + PIN). 로그인 화면·소개 첫 장에서 연다.
   static const String partnerLogin = 'partner.login';
 
   static const String home = 'home';
@@ -28,6 +28,8 @@ class ScreenIds {
   static const String walletStamp = 'wallet.stamp';
   static const String walletMileage = 'wallet.mileage';
   static const String my = 'my';
+  static const String myWithdrawal = 'my.withdrawal';
+  static const String myWithdrawalDone = 'my.withdrawal_done';
   static const String sheetCouponArrived = 'sheet.coupon_arrived';
   /// 쿠폰·스탬프 직후 한 줄 만족도 (1214)
   static const String sheetVisitFeedback = 'sheet.visit_feedback';
