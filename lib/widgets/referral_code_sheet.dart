@@ -6,6 +6,7 @@ import 'package:new1/config/analytics_events.dart';
 import 'package:new1/coupon/limited_coupon_pick_sheet.dart';
 import 'package:new1/services/api_client.dart';
 import 'package:new1/services/coupon_service.dart';
+import 'package:new1/services/deep_link_service.dart';
 import 'package:new1/widgets/coupon_issued_dialog.dart';
 import 'package:new1/utils/analytics_logger.dart';
 
@@ -22,6 +23,7 @@ class ReferralSheetResult {
     this.title = '쿠폰이 발급되었어요',
     this.message,
     this.selectOffer,
+    this.enteredCode,
   });
 
   final ReferralSheetStatus status;
@@ -33,6 +35,9 @@ class ReferralSheetResult {
 
   /// 식당을 골라 받는 코드(학생회 코드 등). 있으면 발급 팝업 대신 선택 화면을 띄운다.
   final LimitedCouponOffer? selectOffer;
+
+  /// 로그인이 필요해 받지 못한 코드. 로그인한 뒤 이어서 받는다.
+  final String? enteredCode;
 }
 
 /// [initialCode] 가 있으면 그 코드를 채운 채로 연다(링크·QR 쿠폰 코드).
@@ -64,7 +69,15 @@ Future<ReferralSheetResult?> presentReferralCodeSheet(
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(const SnackBar(content: Text('로그인이 필요해요.')));
-    await Navigator.of(context).pushNamed('/login');
+    final navigator = Navigator.of(context);
+    await DeepLinkService.instance.openAfterLogin(
+      DeepLinkTarget(
+        screen: DeepLinkScreen.couponCode,
+        couponCode: result.enteredCode,
+        couponClaimSource: claimSource,
+      ),
+      () => navigator.pushNamed('/login'),
+    );
     return result;
   }
 
@@ -139,6 +152,43 @@ class ReferralCodeSheetState extends State<ReferralCodeSheet> {
       TextEditingController(text: widget.initialCode?.trim() ?? '');
   bool _isSubmitting = false;
   String? _inputError;
+
+  /// 받는 도중 로그인이 풀려 만료 창이 이 창 위에 떴다. 다시 로그인하고 돌아오면 이어서 받는다.
+  bool _resumeAfterLogin = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 위에 뜬 화면(만료 창·로그인)이 닫혀 이 창이 다시 맨 위가 될 때 불린다.
+    if (ModalRoute.isCurrentOf(context) == true && _resumeAfterLogin) {
+      _resumeIfLoggedIn();
+    }
+  }
+
+  Future<void> _resumeIfLoggedIn() async {
+    if (!await ApiClient.hasAccessToken()) return;
+    if (!mounted || !_resumeAfterLogin || _isSubmitting) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    _resumeAfterLogin = false;
+    await _submit();
+  }
+
+  /// 로그인이 필요하다. 창을 닫았으면 true.
+  /// 만료 창(SessionExpiredDialog)이 위에 떠 있으면 닫지 않는다 — pop 은 맨 위 창에 걸린다.
+  bool _handleLoginRequired(String code) {
+    if (ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.of(context).pop(ReferralSheetResult(
+        status: ReferralSheetStatus.loginRequired,
+        enteredCode: code,
+      ));
+      return true;
+    }
+    setState(() {
+      _resumeAfterLogin = true;
+      _inputError = '로그인하면 이어서 받을 수 있어요.';
+    });
+    return false;
+  }
 
   @override
   void initState() {
@@ -228,17 +278,11 @@ class ReferralCodeSheetState extends State<ReferralCodeSheet> {
       );
     } on ApiAuthException {
       if (!mounted) return;
-      closed = true;
-      Navigator.of(context).pop(
-        const ReferralSheetResult(status: ReferralSheetStatus.loginRequired),
-      );
+      closed = _handleLoginRequired(code);
     } on ApiHttpException catch (e) {
       if (!mounted) return;
       if (e.statusCode == 401) {
-        closed = true;
-        Navigator.of(context).pop(
-          const ReferralSheetResult(status: ReferralSheetStatus.loginRequired),
-        );
+        closed = _handleLoginRequired(code);
         return;
       }
       if (e.statusCode == 409) {
@@ -260,7 +304,13 @@ class ReferralCodeSheetState extends State<ReferralCodeSheet> {
         _inputError = '인터넷 연결을 확인하고 다시 시도해 주세요.';
       });
     } catch (_) {
+      // 다른 요청이 먼저 로그인을 풀었으면 이 요청은 「세션 변경」으로 끝난다.
+      final loggedIn = await ApiClient.hasAccessToken();
       if (!mounted) return;
+      if (!loggedIn) {
+        closed = _handleLoginRequired(code);
+        return;
+      }
       setState(() {
         _inputError = '코드를 입력하지 못했어요. 잠시 후 다시 시도해 주세요.';
       });
