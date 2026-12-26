@@ -41,7 +41,7 @@ class DeepLinkRouter {
         await _openSurvey(context, target);
         return;
       case DeepLinkScreen.couponCode:
-        await _openCouponCode(context, target.couponCode);
+        await _openCouponCode(context, target);
         return;
       case DeepLinkScreen.mission:
         _push(context, const MissionTrackScreen(entry: 'deeplink'),
@@ -100,24 +100,29 @@ class DeepLinkRouter {
   /// 링크·QR 쿠폰 코드. 로그인부터 시키고 바로 받는다(1216 결정: 링크·QR 은 「바로 발급」).
   /// 받는 동안·실패했을 때는 코드가 채워진 「코드 입력」 창이 보인다. 골라 받는 코드면 매장 고르기로 이어진다.
   static Future<void> _openCouponCode(
-      BuildContext context, String? code) async {
+      BuildContext context, DeepLinkTarget target) async {
+    final code = target.couponCode;
     if (code == null || code.isEmpty) return;
     if (!await ApiClient.hasAccessToken()) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(const SnackBar(content: Text('로그인하면 쿠폰을 바로 받을 수 있어요.')));
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+      final navigator = Navigator.of(context);
+      await DeepLinkService.instance.openAfterLogin(
+        target,
+        () => navigator.push<void>(
+          MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+        ),
       );
-      if (!context.mounted || !await ApiClient.hasAccessToken()) return;
+      return;
     }
     if (!context.mounted) return;
     await presentReferralCodeSheet(
       context,
       initialCode: code,
       autoSubmit: true,
-      claimSource: 'code_link',
+      claimSource: target.couponClaimSource,
     );
   }
 
