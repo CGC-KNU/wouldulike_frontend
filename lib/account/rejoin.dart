@@ -10,12 +10,30 @@ String? rejoinDayLabel(Object? value) {
   return '${int.parse(match[1]!)}월 ${int.parse(match[2]!)}일';
 }
 
-/// 지금 탈퇴하면 언제부터 다시 가입할 수 있는지(한국 날짜). 탈퇴한 뒤에는 서버가 준 날짜를 쓴다.
-String expectedRejoinDayLabel([DateTime? now]) {
-  final day = (now ?? DateTime.now())
-      .toUtc()
-      .add(const Duration(hours: 9, days: kRejoinDays));
-  return '${day.month}월 ${day.day}일';
+/// 지금 탈퇴하면 재가입이 제한되는지. 제한은 서버가 시행일부터 켜므로 앱이 스스로 정하지 않는다.
+enum RejoinLimit {
+  /// 불러오는 중 — 아무 말도 하지 않는다.
+  loading,
+
+  /// 서버가 꺼져 있다고 했다 — 안내를 띄우지 않는다.
+  off,
+
+  /// 서버가 날짜를 줬다.
+  on,
+
+  /// 못 불러왔거나 옛 서버다 — 제한이 있을 수 있다고만 알린다.
+  unknown,
+}
+
+/// 내 정보(GET /api/users/me/) 응답에서 재가입 제한과 날짜를 읽는다.
+(RejoinLimit, String?) readRejoinLimit(Map<String, dynamic>? profile) {
+  const key = 'rejoin_date_if_withdrawn';
+  if (profile == null || !profile.containsKey(key)) {
+    return (RejoinLimit.unknown, null);
+  }
+  if (profile[key] == null) return (RejoinLimit.off, null);
+  final day = rejoinDayLabel(profile[key]);
+  return (day == null ? RejoinLimit.unknown : RejoinLimit.on, day);
 }
 
 /// 탈퇴하고 7일이 안 된 계정으로 로그인했을 때의 안내. 닫으면 로그인 화면에 그대로 남는다.

@@ -68,6 +68,10 @@ class _WithdrawalScreenState extends State<WithdrawalScreen> {
   /// 무엇으로 로그인했는지. 모르면 두 이름을 다 적는다.
   SocialProvider? _provider;
 
+  /// 지금 탈퇴하면 재가입이 제한되는지와, 다시 가입할 수 있는 날.
+  RejoinLimit _rejoin = RejoinLimit.loading;
+  String? _rejoinDay;
+
   /// 휴대폰 설정에서 우주라이크 알림을 이미 껐는가.
   bool _pushOff = false;
   WithdrawalReason? _reason;
@@ -86,6 +90,17 @@ class _WithdrawalScreenState extends State<WithdrawalScreen> {
     unawaited(_loadInviteCode());
     unawaited(_loadProvider());
     unawaited(_loadPushOff());
+    unawaited(_loadRejoin());
+  }
+
+  Future<void> _loadRejoin() async {
+    final (limit, day) =
+        readRejoinLimit(await UserService.fetchCurrentUserProfile());
+    if (!mounted) return;
+    setState(() {
+      _rejoin = limit;
+      _rejoinDay = day;
+    });
   }
 
   Future<void> _loadFavorites() async {
@@ -451,21 +466,29 @@ class _WithdrawalScreenState extends State<WithdrawalScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('$kRejoinDays일 동안 다시 가입할 수 없어요', style: title),
-          const SizedBox(height: 2),
-          Text.rich(
-            TextSpan(children: [
-              TextSpan(
-                  text: '${expectedRejoinDayLabel()}부터',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w800, color: _ink)),
-              const TextSpan(
-                  text: ' 가입할 수 있어요.\n쿠폰을 되풀이해 받는 걸 막기 위해서예요.\n'
-                      '그동안 로그인 식별값만 보관하고, $kRejoinDays일 뒤 지워요.'),
-            ]),
-            style: text,
-          ),
-          const SizedBox(height: 12),
+          if (_rejoin == RejoinLimit.on) ...[
+            const Text('$kRejoinDays일 동안 다시 가입할 수 없어요', style: title),
+            const SizedBox(height: 2),
+            Text.rich(
+              TextSpan(children: [
+                TextSpan(
+                    text: '$_rejoinDay부터',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w800, color: _ink)),
+                const TextSpan(
+                    text: ' 가입할 수 있어요.\n쿠폰을 되풀이해 받는 걸 막기 위해서예요.\n'
+                        '그동안 로그인 식별값만 암호화해 보관하고, $kRejoinDays일 뒤 지워요.'),
+              ]),
+              style: text,
+            ),
+            const SizedBox(height: 12),
+          ] else if (_rejoin == RejoinLimit.unknown) ...[
+            const Text('$kRejoinDays일 동안 다시 가입하지 못할 수 있어요', style: title),
+            const SizedBox(height: 2),
+            const Text('제한이 있으면 탈퇴한 뒤에\n다시 가입할 수 있는 날을 알려 드려요.',
+                style: text),
+            const SizedBox(height: 12),
+          ],
           Text('$via 연결도 함께 끊어요', style: title),
           const SizedBox(height: 2),
           const Text('자동으로 끊지 못하면 탈퇴 뒤에\n직접 끊는 방법을 알려 드려요.', style: text),

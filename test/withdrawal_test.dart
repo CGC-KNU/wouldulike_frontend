@@ -39,6 +39,8 @@ void main() {
       'kakao_logged_in': true,
       'user_kakao_id': '1',
     });
+    FakeBackend.routes['GET /api/users/me/'] =
+        (_) => {'id': 1, 'rejoin_date_if_withdrawn': '2027-02-03'};
     FakeBackend.routes['GET /api/coupons/my/'] = (_) => [
           for (var i = 0; i < 3; i++)
             {'code': 'C$i', 'status': 'ISSUED', 'restaurant_id': 1}
@@ -121,6 +123,8 @@ void main() {
     expect(find.text('3,200M · 2건'), findsOneWidget);
     expect(find.text('SPACE24'), findsOneWidget);
     expect(find.text('카카오 연결도 함께 끊어요'), findsOneWidget);
+    expect(find.text('7일 동안 다시 가입할 수 없어요'), findsOneWidget);
+    expect(find.textContaining('2월 3일부터 가입할 수 있어요.'), findsOneWidget);
     if (shots) await captureScreen(tester, 'withdrawal_first');
     expect(find.text('3장'), findsOneWidget);
     expect(find.text('6개 · 2곳'), findsOneWidget);
@@ -156,6 +160,10 @@ void main() {
     await open(tester, const WithdrawalScreen());
     expect(find.text('모두'), findsNWidgets(4));
     expect(find.text('삭제'), findsOneWidget);
+    // 제한이 켜졌는지 모르면 단정하지 않는다.
+    expect(find.text('7일 동안 다시 가입할 수 없어요'), findsNothing);
+    expect(find.text('7일 동안 다시 가입하지 못할 수 있어요'), findsOneWidget);
+    if (shots) await captureScreen(tester, 'withdrawal_rejoin_unknown');
     await agreeAndGo(tester);
     // 옛 서버는 재가입 날짜를 주지 않는다 — 날짜 문장만 빠진다.
     expect(find.text('탈퇴가 완료됐어요'), findsOneWidget);
@@ -163,6 +171,16 @@ void main() {
     await tester.tap(find.text('확인'));
     await letItLoad(tester);
     expect(find.text('로그인 화면'), findsOneWidget);
+  });
+
+  testWidgets('재가입 제한이 꺼져 있으면 7일 이야기를 하지 않는다', (tester) async {
+    FakeBackend.routes['GET /api/users/me/'] =
+        (_) => {'id': 1, 'rejoin_date_if_withdrawn': null};
+    await open(tester, const WithdrawalScreen());
+    expect(find.textContaining('카카오 연결도'), findsOneWidget);
+    expect(find.textContaining('7일'), findsNothing);
+    expect(find.textContaining('식별값'), findsNothing);
+    if (shots) await captureScreen(tester, 'withdrawal_rejoin_off');
   });
 
   testWidgets('서버가 실패하면 로그인한 채로 남고 다시 누를 수 있다', (tester) async {
@@ -204,10 +222,14 @@ void main() {
     expect(rejoinDayLabel('2027-01-05'), '1월 5일');
     expect(rejoinDayLabel(null), isNull);
     expect(rejoinDayLabel('soon'), isNull);
-    // 한국은 이미 12/25 이다.
-    expect(expectedRejoinDayLabel(DateTime.utc(2026, 12, 24, 15, 30)), '1월 1일');
-    expect(
-        expectedRejoinDayLabel(DateTime.utc(2026, 12, 24, 14, 30)), '12월 31일');
+  });
+
+  test('재가입 제한은 서버가 준 대로만 말한다', () {
+    const key = 'rejoin_date_if_withdrawn';
+    expect(readRejoinLimit({key: '2027-02-03'}), (RejoinLimit.on, '2월 3일'));
+    expect(readRejoinLimit({key: null}), (RejoinLimit.off, null));
+    expect(readRejoinLimit({'id': 1}), (RejoinLimit.unknown, null)); // 옛 서버
+    expect(readRejoinLimit(null), (RejoinLimit.unknown, null));
   });
 
   testWidgets('알림 설정은 「알림이 많아요」를 골랐을 때만 보인다', (tester) async {
