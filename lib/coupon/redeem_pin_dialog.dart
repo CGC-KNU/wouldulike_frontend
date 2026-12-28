@@ -70,6 +70,7 @@ Future<CouponRedeemOutcome?> showCouponRedeemPinDialog({
     AnalyticsEvents.couponUseScreenView,
     parameters: {
       AnalyticsEvents.paramCouponCode: coupon.code,
+      AnalyticsEvents.paramCouponTypeCode: coupon.couponTypeCode,
       if (restaurantId != null) AnalyticsEvents.paramRestaurantId: restaurantId,
       AnalyticsEvents.paramFromScreen: fromScreen,
       AnalyticsEvents.paramCouponIssueSource:
@@ -263,6 +264,7 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
       parameters: {
         AnalyticsEvents.paramFromScreen: widget.fromScreen,
         AnalyticsEvents.paramCouponCode: widget.coupon.code,
+        AnalyticsEvents.paramCouponTypeCode: widget.coupon.couponTypeCode,
         AnalyticsEvents.paramRestaurantId: targetId,
         AnalyticsEvents.paramCouponIssueSource:
             widget.couponIssueSource ?? widget.coupon.couponIssueSource,
@@ -281,6 +283,7 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
         parameters: {
           AnalyticsEvents.paramFromScreen: widget.fromScreen,
           AnalyticsEvents.paramCouponCode: widget.coupon.code,
+          AnalyticsEvents.paramCouponTypeCode: widget.coupon.couponTypeCode,
           AnalyticsEvents.paramRestaurantId: targetId,
           AnalyticsEvents.paramFailReason: redeem.failReason ?? 'unknown',
           AnalyticsEvents.paramCouponIssueSource:
@@ -302,6 +305,7 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
       parameters: {
         AnalyticsEvents.paramFromScreen: widget.fromScreen,
         AnalyticsEvents.paramCouponCode: widget.coupon.code,
+        AnalyticsEvents.paramCouponTypeCode: widget.coupon.couponTypeCode,
         AnalyticsEvents.paramRestaurantId: targetId,
         AnalyticsEvents.paramRestaurantName: _storeName ?? '',
         AnalyticsEvents.paramCouponIssueSource:
@@ -334,6 +338,7 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
       AnalyticsEvents.couponDoneStampPrompt,
       parameters: {
         AnalyticsEvents.paramCouponCode: widget.coupon.code,
+        AnalyticsEvents.paramCouponTypeCode: widget.coupon.couponTypeCode,
         AnalyticsEvents.paramAction: action,
         if (count != null) AnalyticsEvents.paramCount: count,
       },

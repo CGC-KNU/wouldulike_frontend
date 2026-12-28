@@ -123,6 +123,7 @@ class DeepLinkRouter {
       initialCode: code,
       autoSubmit: true,
       claimSource: target.couponClaimSource,
+      linkSource: target.couponLinkSource,
     );
   }
 

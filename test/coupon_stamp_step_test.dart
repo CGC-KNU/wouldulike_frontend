@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:new1/coupon/redeem_pin_dialog.dart';
 import 'package:new1/services/app_config_service.dart';
 import 'package:new1/services/coupon_service.dart';
+import 'package:new1/utils/analytics_logger.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'castor/castor_screens_test.dart' show installCommonRoutes;
@@ -36,6 +37,7 @@ Future<void> _open(WidgetTester tester, {bool fromQr = false}) async {
             coupon: UserCoupon(
               code: 'ABCD1234',
               status: CouponStatus.issued,
+              couponTypeCode: 'POSTA',
               expiresAt: DateTime.now().add(const Duration(days: 2)),
             ),
             restaurantId: 105,
@@ -183,5 +185,21 @@ void main() {
     await _tap(tester, '이번에는 안 찍기');
     expect(find.text('사용 완료!'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('쿠폰을 쓴 기록에 쿠폰 종류 코드가 남는다 — 게시물 코드 쿠폰은 이 값이 그 코드다', (tester) async {
+    final events = <String, Map<String, Object>>{};
+    AnalyticsLogger.debugOnEvent = (name, p) => events[name] = p;
+    addTearDown(() => AnalyticsLogger.debugOnEvent = null);
+    await _open(tester);
+    await _typePin(tester);
+    for (final name in [
+      'coupon_use_screen_view',
+      'coupon_redeem_attempt',
+      'coupon_redeemed',
+    ]) {
+      expect(events[name]?['coupon_type_code'], 'POSTA', reason: name);
+      expect(events[name]?['coupon_code'], 'ABCD1234', reason: name);
+    }
   });
 }

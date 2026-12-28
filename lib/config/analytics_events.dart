@@ -296,6 +296,10 @@ class AnalyticsEvents {
   /// 링크 자체에 붙은 출처 표기 (src=qr · share 등, 없으면 none).
   /// 앱에 들어온 통로(source)와 다르다 — 같은 QR도 link_stream·initial_link 로 들어온다.
   static const String paramLinkSource = 'link_source';
+  /// 사용자가 넣은 학생회·이벤트 쿠폰 코드 (coupon_claim) — 어느 게시물에서 왔는지 가른다.
+  /// 친구 초대 코드는 개인에게 묶인 값이라 싣지 않는다.
+  /// 같은 이벤트의 link_source 는 code_link · code_qr · manual(직접 입력) · none(src 없는 링크).
+  static const String paramEntryCode = 'entry_code';
   /// 딥링크가 연 화면 (DeepLinkScreen 이름)
   static const String paramTargetScreen = 'target_screen';
 

@@ -79,6 +79,7 @@ class DeepLinkTarget {
     this.communicationId,
     this.couponCode,
     this.couponClaimSource = 'code_link',
+    this.couponLinkSource = 'none',
   });
 
   final DeepLinkScreen screen;
@@ -102,6 +103,9 @@ class DeepLinkTarget {
 
   /// GA4 coupon_claim 의 source. 손으로 넣은 코드를 로그인 뒤에 이어 받을 때만 다르다.
   final String couponClaimSource;
+
+  /// GA4 coupon_claim 의 link_source — 링크의 src(code_link · code_qr), 손으로 넣었으면 manual.
+  final String couponLinkSource;
 
   /// 하단 탭 번호 ([AppTab]). 지도 홈(가운데)은 식당·내 지갑을 시트 탭으로 나눠 담는다.
   int get tabIndex {
@@ -653,6 +657,14 @@ class DeepLinkService {
       );
     }
     final linkSource = resolveDeepLinkSource(uri);
+    if (target.screen == DeepLinkScreen.couponCode) {
+      // 브릿지 주소의 src 는 해석하면서 빠진다. 받은 쿠폰 기록에 싣도록 여기서 붙인다.
+      target = DeepLinkTarget(
+        screen: DeepLinkScreen.couponCode,
+        couponCode: target.couponCode,
+        couponLinkSource: linkSource,
+      );
+    }
     AnalyticsLogger.logEvent(
       AnalyticsEvents.deepLinkOpen,
       parameters: {
