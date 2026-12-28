@@ -99,6 +99,11 @@ class _BenefitHubSectionsState extends State<BenefitHubSections> {
 
   DateTime get _now => widget.now ?? DateTime.now();
 
+  bool _storeCoupon(HubBenefit b) {
+    final id = b.restaurantId;
+    return widget.member && id != null && widget.stores.byId?.call(id)?.couponTitle != null;
+  }
+
   void _open(HubBenefit b, String list, int position) {
     final id = b.restaurantId;
     final store = id == null ? null : widget.stores.byId?.call(id);
@@ -139,7 +144,7 @@ class _BenefitHubSectionsState extends State<BenefitHubSections> {
           itemBuilder: (_, i) => DamoaRow(
             benefit: items[i],
             now: _now,
-            member: widget.member,
+            storeCoupon: _storeCoupon(items[i]),
             showDivider: i < items.length - 1,
             onTap: () => _open(items[i], '${list}_all', i),
           ),
@@ -165,7 +170,7 @@ class _BenefitHubSectionsState extends State<BenefitHubSections> {
             DamoaRow(
               benefit: b,
               now: _now,
-              member: widget.member,
+              storeCoupon: _storeCoupon(b),
               onTap: () => _open(b, list, i),
               showDivider: i < shown.length - 1,
             ),
@@ -221,7 +226,7 @@ class _BenefitHubSectionsState extends State<BenefitHubSections> {
             'reco:${b.id}',
             damoaParams(b, 'reco', i),
             DamoaRecoCard(
-                benefit: b, now: _now, member: widget.member, onTap: () => _open(b, 'reco', i)),
+                benefit: b, now: _now, storeCoupon: _storeCoupon(b), onTap: () => _open(b, 'reco', i)),
           ),
       ]);
     }

@@ -127,6 +127,18 @@ void main() {
       expect(c.nearStoreLabel, '북문점 1.2km');
     });
 
+    test('단과대 이름이 아닌 college 는 학교 이름으로', () {
+      String? badge(String? college, {String? campus = '영남대'}) => BenefitHubFeed.fromJson(page([
+            {...item('a', scope: 'student_only', campus: campus), 'college': college},
+          ])).items.single.studentBadge;
+      expect(badge('IT대학'), 'IT대학 한정');
+      expect(badge('자율전공학부'), '자율전공학부 한정');
+      expect(badge('간호학과'), '간호학과 한정');
+      expect(badge('총동아리연합회'), '영남대 한정');
+      expect(badge('총동아리연합회', campus: null), '대학생 전용');
+      expect(badge(null), '영남대 한정');
+    });
+
     test('버튼: none 이면 없음, 모르는 종류는 그대로, 앱 버튼은 안드로이드 주소로', () {
       final f = BenefitHubFeed.fromJson(page([
         item('a', cta: {'kind': 'none'}),

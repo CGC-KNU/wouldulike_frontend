@@ -260,6 +260,7 @@ class HubBenefit {
     this.brand,
     this.icon,
     this.opensAt,
+    this.undated = false,
     this.raw,
   });
 
@@ -307,6 +308,9 @@ class HubBenefit {
 
   /// 열리는 시각(선착순 · 행사). 지난 시각도 그대로 온다 — 화면에는 [opensLater] 일 때만 쓴다.
   final DateTime? opensAt;
+
+  /// 원문에 기간이 없다 — 상세에만 「기간은 원문 확인」을 쓴다(목록의 40% 라 줄마다 쓰지 않는다).
+  final bool undated;
 
   bool opensLater(DateTime now) => opensAt?.isAfter(now) ?? false;
 
@@ -416,11 +420,12 @@ class HubBenefit {
     return left == 0 ? '오늘만' : 'D-$left';
   }
 
-  /// 대학생 배지 — 학생 전용일 때만. 학교가 있으면 「경북대 한정」, 없으면 「대학생 전용」.
-  /// 단과대 학생회 제휴는 「공과대학 한정」(목업 1220).
+  /// 대학생 배지 — 학생 전용일 때만. 단과대 제휴는 「IT대학 한정」, 학교만 알면 「경북대 한정」, 없으면 「대학생 전용」.
+  /// college 에는 「총동아리연합회」 같은 이름도 와서 대학 · 학부 · 학과로 끝날 때만 쓴다(허브 문서 v1.2).
   String? get studentBadge {
     if (studentScope != StudentScope.studentOnly) return null;
-    final where = college ?? campus;
+    final c = college;
+    final where = c != null && RegExp(r'(대학|학부|학과)$').hasMatch(c) ? c : campus;
     return where == null ? '대학생 전용' : '$where 한정';
   }
 
@@ -517,6 +522,7 @@ class HubBenefit {
       applyFrom: _date(m['apply_from']),
       applyUntil: applyUntil,
       always: m['always'] == true,
+      undated: m['undated'] == true,
       budgetLimited: m['budget_limited'] == true,
       linkUrl: _text(m['link_url']),
       sourceUrl: _text(m['source_url']),

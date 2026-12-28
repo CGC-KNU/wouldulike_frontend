@@ -193,8 +193,6 @@ class SavedBenefitCard extends StatelessWidget {
     final period = damoaPeriodTag(b, now);
     final ends = <Widget>[
       if (period != null) _pill(period),
-      if (b.restaurantId != null)
-        const BenefitTag('우주라이크 쿠폰도', tone: BenefitTagTone.wouldulike),
       if (damoaStudentTag(b) case final t?) t,
     ];
     return DecoratedBox(

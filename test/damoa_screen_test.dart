@@ -282,6 +282,28 @@ void main() {
     expect(find.byType(DamoaDetailSheet), findsNothing);
   });
 
+  testWidgets('「우주라이크 쿠폰도」는 쓸 쿠폰이 있을 때만, 없어도 매장 칸은 남는다', (tester) async {
+    DamoaStores stores(String? coupon) => DamoaStores(
+        byId: (id) => id == 7 ? DamoaStore(id: 7, name: '샘플식당', couponTitle: coupon) : null);
+    await pump(tester, feed([item('a', store: 7)]), stores: stores('음료 1캔 제공'));
+    expect(find.text('우주라이크 쿠폰도'), findsWidgets);
+    await pump(tester, feed([item('a', store: 7)]), stores: stores(null));
+    expect(find.text('우주라이크 쿠폰도'), findsNothing);
+    await tester.tap(find.byType(DamoaRecoCard));
+    await tester.pumpAndSettle();
+    expect(find.text('우주라이크 쿠폰도'), findsNothing);
+    expect(find.text('우주라이크 매장이에요'), findsOneWidget);
+    expect(find.text('매장 보기'), findsOneWidget);
+  });
+
+  testWidgets('기간이 원문에 없으면 상세에만 알린다', (tester) async {
+    await pump(tester, feed([{...item('a', until: null), 'undated': true}]));
+    expect(find.textContaining('기간은 원문 확인'), findsNothing);
+    await tester.tap(find.byType(DamoaRecoCard).first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('기간은 원문 확인'), findsOneWidget);
+  });
+
   testWidgets('페이지를 못 열면 시트 안, 버튼 위에 알린다', (tester) async {
     await pump(tester, feed([item('a', cta: {'kind': 'detail', 'label': '자세히', 'url': '::::'})]));
     await tester.tap(find.byType(DamoaRecoCard));

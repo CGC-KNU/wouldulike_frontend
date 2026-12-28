@@ -70,11 +70,12 @@ BenefitTag? damoaStudentTag(HubBenefit b, {bool onCard = false}) {
 
 /// 카드 · 줄 · 상세의 칩 차례: 우주라이크 쿠폰도 → 대학생 → (할인 숫자가 없으면) 증정 · 응모 → 기간 → 가까운 매장.
 List<Widget> damoaTags(HubBenefit b, DateTime now,
-    {bool onCard = false, bool near = false, bool member = true}) {
+    {bool onCard = false, bool near = false, bool storeCoupon = false}) {
   final period = damoaPeriodTag(b, now);
   final label = b.big == null ? damoaLabel(b) : null;
   return [
-    if (member && b.restaurantId != null)
+    // 매장 번호만으로는 쿠폰이 있는지 모른다 — 지금 쓸 쿠폰이 있을 때만 붙인다(허브 문서 v1.2).
+    if (storeCoupon)
       const BenefitTag('우주라이크 쿠폰도', tone: BenefitTagTone.wouldulike),
     if (damoaStudentTag(b, onCard: onCard) case final t?) t,
     if (label != null) BenefitTag(label, onCard: onCard),
@@ -89,12 +90,14 @@ const _strike = TextDecoration.lineThrough;
 /// 높이는 글에 맞춰 늘어난다 — 금액 · 조건은 말줄임하지 않는다. 같은 줄 카드는 부르는 쪽에서 높이를 맞춘다.
 class DamoaRecoCard extends StatelessWidget {
   const DamoaRecoCard(
-      {super.key, required this.benefit, required this.now, required this.onTap, this.member = true});
+      {super.key, required this.benefit, required this.now, required this.onTap, this.storeCoupon = false});
 
   final HubBenefit benefit;
   final DateTime now;
   final VoidCallback onTap;
-  final bool member;
+
+  /// 이 혜택을 받는 가게가 우리 매장이고, 거기서 지금 쓸 내 쿠폰이 있는지.
+  final bool storeCoupon;
 
   static const double width = 140;
   static const double minHeight = 178;
@@ -105,7 +108,7 @@ class DamoaRecoCard extends StatelessWidget {
     final name = damoaName(b);
     final price = DamoaPriceInfo.of(b);
     final sub = damoaSub(b);
-    final tags = damoaTags(b, now, onCard: true, member: member);
+    final tags = damoaTags(b, now, onCard: true, storeCoupon: storeCoupon);
     const inset = EdgeInsets.fromLTRB(4, 3, 4, 0);
     return Material(
       color: BenefitColors.card,
@@ -237,14 +240,16 @@ class DamoaRow extends StatelessWidget {
     required this.now,
     required this.onTap,
     this.showDivider = true,
-    this.member = true,
+    this.storeCoupon = false,
   });
 
   final HubBenefit benefit;
   final DateTime now;
   final VoidCallback onTap;
   final bool showDivider;
-  final bool member;
+
+  /// 이 혜택을 받는 가게가 우리 매장이고, 거기서 지금 쓸 내 쿠폰이 있는지.
+  final bool storeCoupon;
 
   @override
   Widget build(BuildContext context) {
@@ -253,7 +258,7 @@ class DamoaRow extends StatelessWidget {
     final big = damoaMain(b);
     final price = DamoaPriceInfo.of(b);
     final sub = damoaSub(b);
-    final tags = damoaTags(b, now, near: true, member: member);
+    final tags = damoaTags(b, now, near: true, storeCoupon: storeCoupon);
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -841,9 +846,10 @@ class _DamoaDetailSheetState extends State<DamoaDetailSheet> {
             : from == until
                 ? '${until.month}/${until.day} 하루'
                 : '${from.month}/${from.day} ~ ${until.month}/${until.day}까지',
+      if (until == null && b.undated && !b.always) '기간은 원문 확인',
       if (checked != null) '${checked.month}/${checked.day} 확인',
     ].join(' · ');
-    final tags = damoaTags(b, now, near: true, member: widget.canSave);
+    final tags = damoaTags(b, now, near: true, storeCoupon: widget.store?.couponTitle != null);
     final desc = b.description == b.title ? null : b.description;
     final store = widget.store;
     final sheet = SafeArea(
