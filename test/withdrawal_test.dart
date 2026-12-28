@@ -9,6 +9,7 @@ import 'package:new1/account/withdrawal_screen.dart';
 import 'package:new1/my.dart';
 import 'package:new1/partner/partner_access_controller.dart';
 import 'package:new1/services/app_session.dart';
+import 'package:new1/services/deep_link_service.dart';
 import 'package:new1/widgets/liquid_glass_bottom_bar.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -39,8 +40,12 @@ void main() {
       'kakao_logged_in': true,
       'user_kakao_id': '1',
     });
-    FakeBackend.routes['GET /api/users/me/'] =
-        (_) => {'id': 1, 'rejoin_date_if_withdrawn': '2027-02-03'};
+    FakeBackend.routes['GET /api/users/me/'] = (_) => {
+          'id': 1,
+          'nickname': '배고픈다람쥐',
+          'campus': '경북대',
+          'rejoin_date_if_withdrawn': '2027-02-03',
+        };
     FakeBackend.routes['GET /api/coupons/my/'] = (_) => [
           for (var i = 0; i < 3; i++)
             {'code': 'C$i', 'status': 'ISSUED', 'restaurant_id': 1}
@@ -280,13 +285,13 @@ void main() {
   testWidgets('MY: 손님에게는 사장님 메뉴가 없다', (tester) async {
     Future<PartnerAccess> enter() async => PartnerAccess.nonOwner;
     await open(tester, MyScreen(onTryPartnerMode: enter));
-    expect(find.text('연결된 계정'), findsOneWidget);
-    expect(find.text('카카오'), findsOneWidget);
-    expect(find.text('파트너 모드로 전환'), findsNothing);
     expect(find.text('계정 삭제'), findsNothing);
     if (shots) await captureScreen(tester, 'my_top');
-    await tester.drag(find.byType(ListView), const Offset(0, -900));
-    await letItLoad(tester);
+    await show(tester, find.text('개인정보처리방침'));
+    expect(find.text('사장님'), findsNothing);
+    await show(tester, find.text('회원 탈퇴'));
+    expect(find.text('연결된 계정'), findsOneWidget);
+    expect(find.text('카카오'), findsOneWidget);
     expect(find.text('사장님 로그인'), findsNothing);
     expect(find.text('파트너 모드로 전환'), findsNothing);
     expect(find.text('개인정보처리방침'), findsOneWidget);
@@ -296,8 +301,7 @@ void main() {
   testWidgets('MY: 점주에게는 파트너 모드로 전환이 보인다', (tester) async {
     Future<PartnerAccess> enter() async => PartnerAccess.owner;
     await open(tester, MyScreen(onTryPartnerMode: enter, isPartner: true));
-    await tester.drag(find.byType(ListView), const Offset(0, -900));
-    await letItLoad(tester);
+    await show(tester, find.text('파트너 모드로 전환'));
     expect(find.text('파트너 모드로 전환'), findsOneWidget);
     expect(find.text('사장님 로그인'), findsNothing);
   });
@@ -329,16 +333,82 @@ void main() {
     final position = tester.state<ScrollableState>(list.first).position;
     position.jumpTo(position.maxScrollExtent);
     await tester.pump(const Duration(milliseconds: 300));
-    final last = tester.getBottomLeft(find.textContaining('앱 버전')).dy;
-    final screen = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    final last = tester.getBottomLeft(find.text('회원 탈퇴')).dy;
+    final screen =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio;
     expect(screen - last, inInclusiveRange(100, 220));
   });
 
   testWidgets('MY: 회원 탈퇴를 누르면 탈퇴 화면이 열린다', (tester) async {
     await open(tester, const MyScreen());
+    await show(tester, find.text('회원 탈퇴'));
     await tester.tap(find.text('회원 탈퇴'));
     await letItLoad(tester);
     expect(find.byType(WithdrawalScreen), findsOneWidget);
     expect(deletes(), 0);
+  });
+
+  testWidgets('MY: 프로필과 쿠폰 · 스탬프 숫자를 맨 위에 보여 준다', (tester) async {
+    await open(tester, const MyScreen());
+    expect(find.text('배고픈다람쥐'), findsOneWidget);
+    expect(find.text('경북대'), findsOneWidget);
+    expect(find.text('쿠폰 3장', findRichText: true), findsOneWidget);
+    // 0개인 매장은 세지 않는다.
+    expect(find.text('스탬프 2곳', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('MY: 숫자를 누르면 지갑의 그 탭이 열린다', (tester) async {
+    final links = DeepLinkService.instance;
+    await open(tester, const MyScreen());
+    await tester.tap(find.text('스탬프 2곳', findRichText: true));
+    expect(links.pendingWalletTab.value, 1);
+    expect(links.pendingHomeSheetTab.value, HomeSheetTab.wallet);
+    await tester.tap(find.text('쿠폰 3장', findRichText: true));
+    expect(links.pendingWalletTab.value, 0);
+  });
+
+  testWidgets('MY: 값을 못 불러와도 숫자만 빠지고 메뉴는 남는다', (tester) async {
+    for (final path in [
+      '/api/users/me/',
+      '/api/coupons/my/',
+      '/api/coupons/stamps/my/all/',
+    ]) {
+      FakeBackend.routes['GET $path'] = (_) => throw const SocketException('x');
+    }
+    await open(tester, const MyScreen());
+    expect(find.text('내 프로필'), findsOneWidget);
+    expect(find.text('쿠폰', findRichText: true), findsOneWidget);
+    expect(find.text('찜한 식당'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('MY: 로그인 전에는 로그인만 권하고 숫자 · 탈퇴는 없다', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await open(tester, const MyScreen());
+    expect(find.text('로그인해 주세요'), findsOneWidget);
+    expect(find.textContaining('스탬프', findRichText: true), findsNothing);
+    if (shots) await captureScreen(tester, 'my_guest');
+    await show(tester, find.text('계정'));
+    expect(find.text('회원 탈퇴'), findsNothing);
+  });
+
+  testWidgets('MY: 좁은 화면 · 큰 글자 · 긴 닉네임에서도 넘치지 않는다', (tester) async {
+    FakeBackend.routes['GET /api/users/me/'] = (_) => {
+          'id': 1,
+          'nickname': '가나다라마바사아자차카타파하가나',
+          'campus': '경북대',
+        };
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    setPhone(tester);
+    tester.view.physicalSize = Size(
+      320 * tester.view.devicePixelRatio,
+      568 * tester.view.devicePixelRatio,
+    );
+    await tester.pumpWidget(castorApp(routes: {'/': (_) => const MyScreen()}));
+    await letItLoad(tester);
+    if (shots) await captureScreen(tester, 'my_small');
+    await show(tester, find.text('회원 탈퇴'));
+    expect(tester.takeException(), isNull);
   });
 }

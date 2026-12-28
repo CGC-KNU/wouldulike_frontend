@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:app_settings/app_settings.dart';
@@ -16,6 +17,7 @@ import 'account/withdrawal_screen.dart';
 import 'consent/consent_settings.dart';
 import 'services/auth_service.dart';
 import 'services/coupon_service.dart';
+import 'services/deep_link_service.dart';
 import 'services/kakao_share_service.dart';
 import 'services/user_service.dart';
 import 'widgets/referral_code_sheet.dart';
@@ -28,14 +30,15 @@ import 'errors/error_views.dart';
 
 const TextStyle _kSectionTitleStyle = TextStyle(
   fontSize: 16,
-  fontWeight: FontWeight.w700,
-  color: Color(0xFF111827),
+  fontWeight: FontWeight.w800,
+  letterSpacing: -0.3,
+  color: Color(0xFF191F28),
 );
 
 const TextStyle _kItemTitleStyle = TextStyle(
   fontSize: 15,
-  fontWeight: FontWeight.w600,
-  color: Color(0x99111827),
+  fontWeight: FontWeight.w500,
+  color: Color(0xFF4E5968),
 );
 
 const TextStyle _kPlaceholderItemStyle = TextStyle(
@@ -44,10 +47,16 @@ const TextStyle _kPlaceholderItemStyle = TextStyle(
   color: Color(0xFF9CA3AF),
 );
 
-const double _kItemIndent = 16;
+const TextStyle _kCardSubStyle = TextStyle(
+  fontSize: 13,
+  color: Color(0xFF6B7280),
+);
+
+const double _kItemIndent = 20;
 
 /// 2026-12-18 시행 방침. 앱스토어·플레이 등록 주소도 이 주소로 맞춘다.
 const String kPrivacyPolicyUrl = 'https://wouldulike.kr/privacy';
+const String kTermsUrl = 'https://wouldulike.kr/terms';
 
 class MyScreen extends StatefulWidget {
   const MyScreen({
@@ -85,6 +94,12 @@ class _MyScreenState extends State<MyScreen> {
   String? _appleId;
   String _appVersion = '';
 
+  /// 맨 위 카드에 쓰는 값. 못 불러오면 null 로 두고 그 글자만 뺀다 — 누르는 것은 그대로 된다.
+  Map<String, dynamic>? _profile;
+  int? _couponCount;
+  int? _stampStoreCount;
+  bool _isProfileOpening = false;
+
   @override
   void initState() {
     super.initState();
@@ -120,11 +135,47 @@ class _MyScreenState extends State<MyScreen> {
         _inviteError = null;
         _kakaoId = null;
         _appleId = null;
+        _profile = null;
+        _couponCount = null;
+        _stampStoreCount = null;
       }
     });
     if (loggedIn) {
+      unawaited(_loadProfile());
+      unawaited(_loadCouponCount());
+      unawaited(_loadStampStoreCount());
       await _loadInviteCode();
     }
+  }
+
+  Future<void> _loadProfile() async {
+    final profile = await UserService.fetchCurrentUserProfile();
+    if (mounted && isKakaoLoggedIn && profile != null) {
+      setState(() => _profile = profile);
+    }
+  }
+
+  Future<void> _loadCouponCount() async {
+    try {
+      final coupons = await CouponService.fetchMyCoupons(
+        status: CouponStatus.issued,
+      );
+      if (mounted && isKakaoLoggedIn) {
+        setState(() => _couponCount = coupons.length);
+      }
+    } catch (_) {
+      // 숫자 없이 「쿠폰」만 보여 준다. 누르면 지갑이 에러를 알려 준다.
+    }
+  }
+
+  Future<void> _loadStampStoreCount() async {
+    try {
+      final all = await CouponService.fetchAllStampStatuses();
+      final count = all.statuses.values.where((s) => s.current > 0).length;
+      if (mounted && isKakaoLoggedIn) {
+        setState(() => _stampStoreCount = count);
+      }
+    } catch (_) {}
   }
 
   /// 로그아웃 후 재로그인 시 반드시 로그인 화면을 거쳐 카카오/애플 선택 가능하도록 이동
@@ -188,15 +239,22 @@ class _MyScreenState extends State<MyScreen> {
     );
   }
 
-  Future<void> _openPrivacyPolicy() async {
+  /// [name] 은 「개인정보처리방침을」처럼 조사까지 붙인 이름.
+  Future<void> _openDocument(String url, String name) async {
     var opened = false;
     try {
-      opened = await launchUrl(Uri.parse(kPrivacyPolicyUrl),
-          mode: LaunchMode.externalApplication);
+      opened = await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
     } catch (_) {}
     if (opened || !mounted) return;
-    showErrorSnack(context, const AppError(AppErrorKind.external),
-        screen: ScreenIds.my, text: '개인정보처리방침을 열지 못했어요. 잠시 후 다시 시도해 주세요');
+    showErrorSnack(
+      context,
+      const AppError(AppErrorKind.external),
+      screen: ScreenIds.my,
+      text: '$name 열지 못했어요. 잠시 후 다시 시도해 주세요',
+    );
   }
 
   Future<String?> _loadInviteCode() async {
@@ -265,7 +323,8 @@ class _MyScreenState extends State<MyScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      showErrorSnack(context, e, screen: ScreenIds.my, subject: '초대장을 공유하지 못했어요');
+      showErrorSnack(context, e,
+          screen: ScreenIds.my, subject: '초대장을 공유하지 못했어요');
     } finally {
       if (mounted) {
         setState(() {
@@ -439,8 +498,11 @@ class _MyScreenState extends State<MyScreen> {
   Future<void> _openKakaoTalkInquiry() => openKakaoInquiry(context);
 
   Future<void> _openProfileSetup() async {
+    if (_isProfileOpening) return;
+    setState(() => _isProfileOpening = true);
     final profile = await UserService.fetchCurrentUserProfile();
     if (!mounted) return;
+    setState(() => _isProfileOpening = false);
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ProfileSetupScreen(
@@ -449,6 +511,7 @@ class _MyScreenState extends State<MyScreen> {
         ),
       ),
     );
+    if (mounted) unawaited(_loadProfile());
   }
 
   /// 무엇으로 로그인했는지 — 탈퇴·재로그인 때 어느 계정인지 헷갈리지 않게.
@@ -473,72 +536,186 @@ class _MyScreenState extends State<MyScreen> {
     );
   }
 
-  Widget _buildAccountTile() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildMenuRow(
-          leading:
-              Text(isKakaoLoggedIn ? '로그아웃' : '로그인', style: _kItemTitleStyle),
-          trailing: _isKakaoLogoutInProgress
-              ? const SizedBox(
-                  height: 20,
-                  width: 20,
+  /// 맨 위 프로필 카드 — 누르면 프로필 수정, 로그인 전이면 로그인.
+  Widget _buildProfileCard() {
+    final nickname = '${_profile?['nickname'] ?? ''}'.trim();
+    final campus = '${_profile?['campus'] ?? ''}'.trim();
+    final radius = BorderRadius.circular(16);
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: const BorderSide(color: Color(0xFFEEF0F4)),
+      ),
+      child: InkWell(
+        borderRadius: radius,
+        onTap: isKakaoLoggedIn ? _openProfileSetup : _navigateToLoginScreen,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              const CircleAvatar(
+                radius: 24,
+                backgroundColor: Color(0xFFEEF0FF),
+                child: Icon(
+                  Icons.person_rounded,
+                  size: 28,
+                  color: Color(0xFF4F46E5),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      !isKakaoLoggedIn
+                          ? '로그인해 주세요'
+                          : (nickname.isEmpty ? '내 프로필' : nickname),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.3,
+                        color: Color(0xFF191F28),
+                      ),
+                    ),
+                    if (campus.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(campus, style: _kCardSubStyle),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (_isProfileOpening)
+                const SizedBox(
+                  width: 18,
+                  height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : _buildChevron(),
-          onTap: _isKakaoLogoutInProgress
-              ? null
-              : (isKakaoLoggedIn ? _handleKakaoLogout : _navigateToLoginScreen),
-          indent: _kItemIndent,
+              else ...[
+                Text(
+                  isKakaoLoggedIn ? '프로필 수정' : '로그인',
+                  style: _kCardSubStyle.copyWith(fontWeight: FontWeight.w600),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: Color(0xFF6B7280),
+                ),
+              ],
+            ],
+          ),
         ),
-        _buildMenuRow(
-          leading: const Text('프로필 설정/재설정', style: _kItemTitleStyle),
-          trailing: _buildChevron(),
-          onTap: isKakaoLoggedIn ? _openProfileSetup : _navigateToLoginScreen,
-          indent: _kItemIndent,
-        ),
-        if (isKakaoLoggedIn && _linkedAccount != null)
-          _buildMenuRow(
-            leading: const Text('연결된 계정', style: _kItemTitleStyle),
-            trailing: Text(_linkedAccount!, style: _kPlaceholderItemStyle),
-            indent: _kItemIndent,
-          ),
-        // 우주라이크 ID 표시 (로그인 상태일 때만, 프로필 설정과 시작점 맞춤)
-        if (isKakaoLoggedIn &&
-            ((_kakaoId != null && _kakaoId!.isNotEmpty) ||
-                (_appleId != null && _appleId!.isNotEmpty)))
-          Padding(
-            padding: const EdgeInsets.only(
-              left: _kItemIndent,
-              top: 6,
-              bottom: 6,
-            ),
-            child: Text(
-              '우주라이크 ID: ${_kakaoId ?? _appleId ?? ''}',
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: Color(0xFF6B7280),
-              ),
-            ),
-          ),
-        if (isKakaoLoggedIn)
-          _buildMenuRow(
-            leading: const Text(
-              '회원 탈퇴',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: Color(0xFF6B7280),
-              ),
-            ),
-            trailing: _buildChevron(),
-            onTap: _openWithdrawal,
-            indent: _kItemIndent,
-          ),
-      ],
+      ),
     );
+  }
+
+  /// 쿠폰 · 스탬프 숫자 — 누르면 지도 홈의 내 지갑에서 그 탭이 열린다.
+  Widget _buildBenefitBar() {
+    Widget cell(String label, int? count, String unit, int walletTab) {
+      return Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () =>
+              DeepLinkService.instance.openWallet(walletTab: walletTab),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 58),
+            padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      text: label,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF4E5968),
+                      ),
+                      children: [
+                        if (count != null) ...[
+                          TextSpan(
+                            text: ' $count',
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF191F28),
+                            ),
+                          ),
+                          TextSpan(text: unit),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: Color(0xFF9CA3AF),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Material(
+      color: const Color(0xFFF7F8FA),
+      borderRadius: BorderRadius.circular(14),
+      child: Row(
+        children: [
+          cell('쿠폰', _couponCount, '장', 0),
+          Container(width: 1, height: 26, color: const Color(0xFFE5E7EB)),
+          cell('스탬프', _stampStoreCount, '곳', 1),
+        ],
+      ),
+    );
+  }
+
+  /// 화면 맨 아래 — 로그아웃 · 탈퇴는 자주 쓰지 않아 끝에 둔다.
+  List<Widget> _buildAccountRows() {
+    return [
+      if (isKakaoLoggedIn && _linkedAccount != null)
+        _buildMenuRow(
+          leading: const Text('연결된 계정', style: _kItemTitleStyle),
+          trailing: Text(
+            _linkedAccount!,
+            style: _kItemTitleStyle.copyWith(
+              fontWeight: FontWeight.w600,
+              color: const Color(0xFF191F28),
+            ),
+          ),
+          indent: _kItemIndent,
+        ),
+      _buildMenuRow(
+        leading: Text(
+          isKakaoLoggedIn ? '로그아웃' : '로그인',
+          style: _kItemTitleStyle,
+        ),
+        trailing: _isKakaoLogoutInProgress
+            ? const SizedBox(
+                height: 20,
+                width: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : _buildChevron(),
+        onTap: _isKakaoLogoutInProgress
+            ? null
+            : (isKakaoLoggedIn ? _handleKakaoLogout : _navigateToLoginScreen),
+        indent: _kItemIndent,
+      ),
+      if (isKakaoLoggedIn)
+        _buildMenuRow(
+          leading: const Text('회원 탈퇴', style: _kItemTitleStyle),
+          trailing: _buildChevron(),
+          onTap: _openWithdrawal,
+          indent: _kItemIndent,
+        ),
+    ];
   }
 
   Widget _buildInviteCodeInline() {
@@ -632,9 +809,9 @@ class _MyScreenState extends State<MyScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFFF9FAFB),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF312E81)),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFF312E81), width: 1.5),
       ),
       child: Row(
         children: [
@@ -642,14 +819,15 @@ class _MyScreenState extends State<MyScreen> {
             child: SelectableText(
               code,
               style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.3,
                 color: Color(0xFF312E81),
               ),
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.copy, size: 20),
+            icon: const Icon(Icons.content_copy_rounded, size: 22),
             tooltip: '복사하기',
             onPressed: _copyInviteCode,
           ),
@@ -696,7 +874,7 @@ class _MyScreenState extends State<MyScreen> {
 
   Widget _buildSectionHeader(String title) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.fromLTRB(4, 26, 4, 8),
       child: Text(title, style: _kSectionTitleStyle),
     );
   }
@@ -734,33 +912,24 @@ class _MyScreenState extends State<MyScreen> {
         // 떠 있는 탭바가 마지막 줄을 가리지 않게. paddingOf 는 쓰지 않는다 — 탭바 위젯이 화면 전체 높이를
         // 차지해(extendBody) 그 값이 화면 높이만큼 커지고, 아래로 빈 화면이 생긴다.
         padding: EdgeInsets.fromLTRB(
-          24,
           20,
-          24,
+          16,
+          20,
           math.max(140, MediaQuery.viewPaddingOf(context).bottom + 108),
         ),
         children: [
-          _buildSectionHeader('계정 정보'),
-          _buildAccountTile(),
-          const SizedBox(height: 24),
-          _buildSectionHeader('활동 내역'),
+          _buildProfileCard(),
+          if (isKakaoLoggedIn) ...[
+            const SizedBox(height: 10),
+            _buildBenefitBar(),
+          ],
+          _buildSectionHeader('활동'),
           _buildMenuRow(
-            leading: const Text('찜한 식당 모아보기', style: _kItemTitleStyle),
+            leading: const Text('찜한 식당', style: _kItemTitleStyle),
             trailing: _buildChevron(),
             onTap: _openFavoriteRestaurants,
             indent: _kItemIndent,
           ),
-          const SizedBox(height: 24),
-          _buildSectionHeader('환경 설정'),
-          _buildMenuRow(
-            leading: const Text('이벤트/프로모션 알림', style: _kItemTitleStyle),
-            onTap: _openNotificationSettings,
-            indent: _kItemIndent,
-          ),
-          if (isKakaoLoggedIn)
-            const ConsentSettings(
-                titleStyle: _kItemTitleStyle, indent: _kItemIndent),
-          const SizedBox(height: 24),
           _buildSectionHeader('친구 초대'),
           _buildMenuRow(
             leading: const Text('카카오톡 친구 초대하기', style: _kItemTitleStyle),
@@ -781,15 +950,19 @@ class _MyScreenState extends State<MyScreen> {
             },
             indent: _kItemIndent,
           ),
-          const SizedBox(height: 8),
           _buildReferralAcceptTile(),
           _buildInviteCodeInline(),
-          if (widget.onTryPartnerMode != null && widget.isPartner) ...[
-            const SizedBox(height: 24),
-            _buildSectionHeader('사장님'),
-            _buildPartnerRow('파트너 모드로 전환'),
-          ],
-          const SizedBox(height: 24),
+          _buildSectionHeader('알림'),
+          _buildMenuRow(
+            leading: const Text('이벤트/프로모션 알림', style: _kItemTitleStyle),
+            onTap: _openNotificationSettings,
+            indent: _kItemIndent,
+          ),
+          if (isKakaoLoggedIn)
+            const ConsentSettings(
+              titleStyle: _kItemTitleStyle,
+              indent: _kItemIndent,
+            ),
           _buildSectionHeader('고객 지원'),
           _buildMenuRow(
             leading: const Text('카카오톡 1대1 문의', style: _kItemTitleStyle),
@@ -797,19 +970,42 @@ class _MyScreenState extends State<MyScreen> {
             onTap: _openKakaoTalkInquiry,
             indent: _kItemIndent,
           ),
+          if (widget.onTryPartnerMode != null && widget.isPartner) ...[
+            _buildSectionHeader('사장님'),
+            _buildPartnerRow('파트너 모드로 전환'),
+          ],
+          _buildSectionHeader('앱 정보'),
+          _buildMenuRow(
+            leading: const Text('이용약관', style: _kItemTitleStyle),
+            trailing: _buildChevron(),
+            onTap: () => _openDocument(kTermsUrl, '이용약관을'),
+            indent: _kItemIndent,
+          ),
           _buildMenuRow(
             leading: const Text('개인정보처리방침', style: _kItemTitleStyle),
             trailing: _buildChevron(),
-            onTap: _openPrivacyPolicy,
+            onTap: () => _openDocument(kPrivacyPolicyUrl, '개인정보처리방침을'),
             indent: _kItemIndent,
           ),
           _buildMenuRow(
             leading: Text(
-              '앱 버전: v${_appVersion.isEmpty ? '-' : _appVersion}',
+              '앱 버전 v${_appVersion.isEmpty ? '-' : _appVersion}',
               style: _kItemTitleStyle,
             ),
+            trailing: const SizedBox(height: 24),
             indent: _kItemIndent,
           ),
+          if (isKakaoLoggedIn && _linkedAccount != null)
+            _buildMenuRow(
+              leading: Text(
+                '우주라이크 ID ${_linkedAccount == '카카오' ? _kakaoId : _appleId}',
+                style: _kItemTitleStyle,
+              ),
+              trailing: const SizedBox(height: 24),
+              indent: _kItemIndent,
+            ),
+          _buildSectionHeader('계정'),
+          ..._buildAccountRows(),
         ],
       ),
     );
