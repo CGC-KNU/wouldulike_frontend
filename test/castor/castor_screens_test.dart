@@ -357,13 +357,29 @@ void main() {
         await tapText(t, '1', settle: const Duration(milliseconds: 100));
         await tapText(t, '2', settle: const Duration(milliseconds: 300));
       }));
-  screen('coupon.done', (t) => shoot(t, 'coupon.done',
+  screen('coupon.stamp', (t) => shoot(t, 'coupon.stamp',
       home: pinLauncher(),
       routes: () => FakeBackend.routes['/api/coupons/redeem/'] = (_) => {'ok': true, 'coupon_code': 'CSTR-A1'},
       act: (t) async {
         for (final d in ['1', '2', '3', '4']) {
           await tapText(t, d, settle: const Duration(milliseconds: 120));
         }
+        await t.pump(const Duration(seconds: 2));
+        await tapText(t, '2개');
+      }));
+  screen('coupon.done', (t) => shoot(t, 'coupon.done',
+      home: pinLauncher(),
+      routes: () {
+        FakeBackend.routes['/api/coupons/redeem/'] = (_) => {'ok': true, 'coupon_code': 'CSTR-A1'};
+        FakeBackend.routes['/api/coupons/stamps/add/'] = (_) => {'ok': true, 'added': 2, 'current': 5, 'target': 10};
+      },
+      act: (t) async {
+        for (final d in ['1', '2', '3', '4']) {
+          await tapText(t, d, settle: const Duration(milliseconds: 120));
+        }
+        await t.pump(const Duration(seconds: 2));
+        await tapText(t, '2개');
+        await tapText(t, '스탬프 2개 찍기');
         await t.pump(const Duration(seconds: 2));
       }));
 

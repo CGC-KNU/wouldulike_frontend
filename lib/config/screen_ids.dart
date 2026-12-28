@@ -18,6 +18,7 @@ class ScreenIds {
   static const String storeDetail = 'store.detail';
   static const String featuredDetail = 'featured.detail';
   static const String couponUse = 'coupon.use';
+  static const String couponStamp = 'coupon.stamp';
   static const String couponDone = 'coupon.done';
   static const String storeList = 'store.list';
   /// 가운데 지도 홈 탭(지도 + 식당·내 지갑 시트).

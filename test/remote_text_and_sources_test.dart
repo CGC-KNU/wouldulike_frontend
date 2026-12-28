@@ -11,8 +11,7 @@ void main() {
       expect(RemoteText.string('coupon_use_pin_help'), 'PIN은 계산대 안내문에 있어요');
     });
 
-    test('스탬프 동시 적립 기본값은 꺼짐 (결정 7), 배너 5초', () {
-      expect(RemoteText.boolValue('coupon_use_with_stamp_default'), isFalse);
+    test('배너 자동 넘김 기본값은 5초', () {
       expect(RemoteText.intValue('banner_autoplay_seconds'), 5);
     });
 

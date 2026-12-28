@@ -4,7 +4,7 @@
 // 지키려는 것
 //  1) 첫 QR 방문에서도 스탬프 적립(PIN 입력)에 갈 수 있다. (예전엔 첫 방문 시트에 쿠폰 버튼뿐이라
 //     첫 손님은 스탬프를 못 찍었다.)
-//  2) PIN 입력 화면이 먼저 뜨고, PIN 을 다 누르기 전에는 적립 요청이 나가지 않는다.
+//  2) PIN 입력 화면이 먼저 뜨고, PIN 다음에 직원이 개수를 골라야 적립 요청이 나간다.
 //  3) 서버에는 스탬프 버튼이 있는 앱이라는 표시(X-Client-Caps)가 실려 간다.
 import 'dart:io';
 
@@ -101,6 +101,12 @@ Future<void> _typePin(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 1));
 }
 
+Future<void> _pickCount(WidgetTester tester, int n) async {
+  await _tap(tester, '$n개');
+  await _tap(tester, '스탬프 $n개 찍기');
+  await tester.pump(const Duration(seconds: 1));
+}
+
 List<String> _calls(String path) =>
     FakeBackend.log.where((l) => l.startsWith('POST $path')).toList();
 
@@ -137,7 +143,7 @@ void main() {
 
     // PIN 화면이 먼저 뜬다 — 아직 적립 요청은 없다
     expect(find.text('매장 PIN'), findsOneWidget);
-    expect(find.text('스탬프 1개 적립'), findsOneWidget);
+    expect(find.text('스탬프 찍기'), findsWidgets);
     expect(_calls('/api/coupons/stamps/add/'), isEmpty,
         reason: 'PIN 입력 전에 적립 요청이 나가면 안 된다');
 
@@ -147,9 +153,12 @@ void main() {
     }
     expect(_calls('/api/coupons/stamps/add/'), isEmpty);
 
-    // 마지막 자리를 누르면 적립 요청이 나간다
+    // 마지막 자리를 누르면 개수 단계. 아직 안 나간다
     await _tap(tester, '${((AppConfigService.pinLength - 1) % 9) + 1}');
-    await tester.pump(const Duration(seconds: 1));
+    expect(_calls('/api/coupons/stamps/add/'), isEmpty);
+
+    // 개수를 고르고 찍으면 적립 요청이 나간다
+    await _pickCount(tester, 1);
     final calls = _calls('/api/coupons/stamps/add/');
     expect(calls, hasLength(1));
   });
@@ -177,15 +186,16 @@ void main() {
     await _scan(tester);
     await _tap(tester, '스탬프만 찍기');
     await _typePin(tester);
+    await _pickCount(tester, 3);
 
     expect(sent, isNotNull);
     final n = AppConfigService.pinLength;
     expect(sent!['pin'], [for (var i = 0; i < n; i++) '${(i % 9) + 1}'].join());
-    expect(sent!['count'], 1);
+    expect(sent!['count'], 3);
     expect(sent!['restaurant_id'], _store.id);
   });
 
-  testWidgets('첫 QR 방문: 쿠폰 쓰고 스탬프도 찍기 → 쿠폰 사용 화면(스탬프 켜짐) → PIN 뒤 사용+적립',
+  testWidgets('첫 QR 방문: 쿠폰 쓰고 스탬프도 찍기 → PIN → 직원이 개수 → 사용 완료',
       (tester) async {
     _routes(_entry('coupon_arrived'));
     await _scan(tester);
@@ -193,14 +203,19 @@ void main() {
 
     // 쿠폰 사용 화면, PIN 전에는 아무 요청도 없다
     expect(find.text('쿠폰 사용'), findsOneWidget);
-    expect(find.text('몇 명이 함께 결제했나요?'), findsOneWidget);
     expect(_calls('/api/coupons/redeem/'), isEmpty);
     expect(_calls('/api/coupons/stamps/add/'), isEmpty);
 
     await _typePin(tester);
 
     expect(_calls('/api/coupons/redeem/'), hasLength(1));
+    expect(_calls('/api/coupons/stamps/add/'), isEmpty);
+    expect(find.text('사용 완료!'), findsNothing);
+
+    await _pickCount(tester, 2);
+    expect(_calls('/api/coupons/redeem/'), hasLength(1));
     expect(_calls('/api/coupons/stamps/add/'), hasLength(1));
+    expect(find.text('사용 완료!'), findsOneWidget);
   });
 
   testWidgets('재방문(쿠폰 없음): 스탬프 찍기 → PIN 화면 → 적립', (tester) async {
@@ -215,6 +230,7 @@ void main() {
     expect(_calls('/api/coupons/stamps/add/'), isEmpty);
 
     await _typePin(tester);
+    await _pickCount(tester, 1);
     expect(_calls('/api/coupons/stamps/add/'), hasLength(1));
   });
 }

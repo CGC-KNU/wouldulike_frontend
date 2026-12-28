@@ -128,7 +128,7 @@ class AnalyticsEvents {
   static const AnalyticsEvent qrEntryShown = AnalyticsEvent._('qr_entry_shown');
   /// 분기 시트에서 고른 행동 (action: use_coupon · add_stamp · later · view_store)
   static const AnalyticsEvent qrEntryAction = AnalyticsEvent._('qr_entry_action');
-  /// 쿠폰 사용 완료 화면의 "스탬프도 찍을까요?" 선택 (action: add_stamp · skip)
+  /// 쿠폰 PIN 다음 "스탬프 몇 개 찍을까요?" 선택 (action: add_stamp · skip, count: 고른 개수)
   static const AnalyticsEvent couponDoneStampPrompt = AnalyticsEvent._('coupon_done_stamp_prompt');
   /// 쿠폰·스탬프 직후 한 줄 만족도 시트가 열림 (trigger: coupon · stamp, 1214)
   static const AnalyticsEvent visitFeedbackShown = AnalyticsEvent._('visit_feedback_shown');
@@ -266,8 +266,6 @@ class AnalyticsEvents {
   // ===== 결과 · 실패 =====
   /// 실패 사유 (insufficient_points · network 등)
   static const String paramFailReason = 'fail_reason';
-  /// 쿠폰 사용 시 스탬프 동시 적립 선택 여부 (coupon_redeem_attempt)
-  static const String paramWithStamp = 'with_stamp';
   /// 처리 결과 (success · cancelled · error 등)
   static const String paramResult = 'result';
   static const String paramWithdrawReason = 'withdraw_reason';

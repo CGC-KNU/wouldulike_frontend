@@ -598,14 +598,15 @@ class _CouponListScreenState extends State<CouponListScreen> {
           _coupons =
               _coupons.where((element) => element.code != coupon.code).toList();
         });
-        final added = outcome.stampResult?.added ?? 0;
-        await _showRedeemDoneSheet(
-          stampCount: outcome.stampResult == null
-              ? null
-              : (added > 0 ? added : outcome.stampCount),
-          stampFailureText: outcome.stampFailureText,
-        );
-        if (!mounted) return;
+        // 사용 완료와 스탬프 결과는 PIN 화면 안에서 이미 보여 줬다.
+        // 스탬프 리워드 쿠폰이 나왔으면 쿠폰함에 바로 보이게 다시 불러온다.
+        final stamp = outcome.stampResult;
+        if (stamp != null &&
+            (stamp.rewardCoupons.isNotEmpty ||
+                stamp.rewardCouponCodes.isNotEmpty ||
+                (stamp.rewardCouponCode?.isNotEmpty ?? false))) {
+          _loadCoupons();
+        }
         await presentLimitedBonusIfAny(
           context,
           outcome.bonusCoupon,
@@ -628,87 +629,6 @@ class _CouponListScreenState extends State<CouponListScreen> {
         setState(() => _processingCouponCode = null);
       }
     }
-  }
-
-  /// 사용 완료 연출 (프로토타입 화면 6).
-  Future<void> _showRedeemDoneSheet({
-    int? stampCount,
-    String? stampFailureText,
-  }) async {
-    if (!mounted) return;
-    final subtitle = stampFailureText ??
-        (stampCount != null
-            ? '스탬프 $stampCount개도 함께 적립했어요'
-            : '맛있게 드세요');
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => Dialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 68,
-                height: 68,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Color(0xFFEEF0FF),
-                ),
-                child: const Icon(Icons.check_rounded,
-                    size: 38, color: Color(0xFF4B47C4)),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                '사용 완료!',
-                style: TextStyle(
-                  fontFamily: 'Pretendard',
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF191F28),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontFamily: 'Pretendard',
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  height: 1.4,
-                  color: Color(0xFF4E5968),
-                ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF312E81),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    textStyle: const TextStyle(
-                      fontFamily: 'Pretendard',
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  onPressed: () => Navigator.of(dialogContext).pop(),
-                  child: const Text('확인'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   void _showSnack(String message) {
