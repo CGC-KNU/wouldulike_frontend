@@ -106,11 +106,17 @@ class ConsentService {
   }
 
   static Future<ConsentState?> fetch() async {
+    final revision = AppSession.revision.value;
     try {
       if (!await ApiClient.hasAccessToken()) return null;
       final response =
           await ApiClient.get(path).timeout(const Duration(seconds: 8));
       return _parse(response.bodyBytes);
+    } on ApiHttpException catch (e) {
+      // 동의 기능이 아직 없는 서버. 이번 로그인에서는 다시 묻지 않는다 — 홈에 올 때마다 요청이 나간다.
+      if (e.statusCode == 404) _settledRevision = revision;
+      debugPrint('[Consent] 상태를 확인하지 못함: $e');
+      return null;
     } catch (e) {
       debugPrint('[Consent] 상태를 확인하지 못함: $e');
       return null;

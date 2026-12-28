@@ -218,6 +218,8 @@ class _MainAppScreenState extends State<MainAppScreen>
         // 링크로 연 매장 상세가 안내 창을 가리지 않게 먼저 묻는다.
         await _presentConsentNotice();
         if (!mounted || navigation != _navigationGeneration) return;
+        // 안내 창에서 로그아웃했다 — 이 화면은 이미 걷혔고, 열면 로그인 화면 위에 겹친다.
+        if (ModalRoute.of(context)?.isActive != true) return;
         await _openDeepLink(pending);
       }
       _presentGeneralOffers();

@@ -233,6 +233,85 @@ void main() {
       await closeMain(tester);
     });
 
+    int asks() => FakeBackend.log.where((l) => l.startsWith('GET $_path')).length;
+
+    testWidgets('동의 기능이 없는 서버(404)에는 로그인마다 한 번만 묻는다', (tester) async {
+      FakeBackend.routes['GET $_path'] =
+          (_) => FakeResponse.json({'detail': 'Not found.'}, status: 404);
+      await openMain(tester);
+      expect(find.text('동의하고 계속하기'), findsNothing);
+      expect(find.byType(MapHomeScreen), findsOneWidget);
+      expect(ConsentService.settled, isTrue);
+      DeepLinkService.instance.tryHandle(Uri.parse('wouldulike://home'));
+      await letItLoad(tester);
+      expect(asks(), 1);
+      await closeMain(tester);
+    });
+
+    testWidgets('서버가 잠깐 안 되면(500) 다음에 다시 묻는다', (tester) async {
+      FakeBackend.routes['GET $_path'] =
+          (_) => FakeResponse.json({'detail': 'x'}, status: 500);
+      expect(await tester.runAsync(ConsentService.pending), isNull);
+      expect(ConsentService.settled, isFalse);
+    });
+
+    // 쿠폰 링크로 로그인한 회원(#37)은 동의 창과 쿠폰 창이 한꺼번에 기다린다.
+    group('쿠폰 링크', () {
+      const accept = 'POST /api/coupons/referrals/accept/';
+      late List<String> sent;
+      setUp(() {
+        sent = [];
+        FakeBackend.routes[accept] = (req) {
+          sent.add(req.jsonBody['ref_code'] as String);
+          return {
+            'ok': true,
+            'code_kind': 'event',
+            'event_kind': 'special',
+            'issued_coupons': [
+              {'code': 'C-1', 'restaurant_id': 1}
+            ],
+          };
+        };
+      });
+
+      Future<void> openWithCoupon(WidgetTester tester) async {
+        // 로그인 화면이 남겨 둔 목적지를 새 메인이 이어받는 상황
+        await DeepLinkService.instance.openAfterLogin(
+          const DeepLinkTarget(
+              screen: DeepLinkScreen.couponCode, couponCode: 'IG1216A'),
+          () async {
+            AppSession.beginChange();
+            AppSession.endChange();
+          },
+        );
+        await openMain(tester);
+      }
+
+      testWidgets('동의를 먼저 받고, 이어서 쿠폰을 한 번만 받는다', (tester) async {
+        await openWithCoupon(tester);
+        expect(find.text('동의하고 계속하기'), findsOneWidget);
+        expect(sent, isEmpty);
+        await pick(tester, required);
+        await tester.tap(find.text('동의하고 계속하기'));
+        await letItLoad(tester, total: const Duration(seconds: 6));
+        expect(find.text('동의하고 계속하기'), findsNothing);
+        expect(sent, ['IG1216A']);
+        await closeMain(tester);
+      });
+
+      testWidgets('동의하지 않고 로그아웃하면 쿠폰을 받지 않는다', (tester) async {
+        await openWithCoupon(tester);
+        await tester.tap(find.text('로그아웃'));
+        await letItLoad(tester);
+        await tester.tap(find.text('로그아웃').last);
+        await letItLoad(tester, total: const Duration(seconds: 6));
+        expect(find.text('로그인 화면'), findsOneWidget);
+        expect(sent, isEmpty);
+        expect(DeepLinkService.instance.consumePendingTarget(), isNull);
+        await closeMain(tester);
+      });
+    });
+
     testWidgets('링크가 창을 걷어 내면 다시 띄운다', (tester) async {
       await openMain(tester);
       DeepLinkService.instance.tryHandle(Uri.parse('wouldulike://home'));
