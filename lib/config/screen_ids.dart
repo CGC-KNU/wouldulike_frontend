@@ -37,6 +37,10 @@ class ScreenIds {
   // 10/12 — Castor 화면 지도의 나머지 ID. 라우트로 열리지 않는 화면(진입 분기·온보딩)은 initState 에서 logScreen 으로 남긴다.
   static const String appEntry = 'app.entry';
   static const String authProfile = 'auth.profile';
+  /// 약관 · 광고 수신 동의(2.7.1) — 가입 · 기존 회원 안내 창 · 로그인된 사장님.
+  static const String authConsent = 'auth.consent';
+  static const String sheetConsent = 'sheet.consent';
+  static const String partnerConsent = 'partner.consent';
   static const String onboardingGate = 'onboarding.gate';
   static const String onboardingIntro = 'onboarding.intro';
   static const String onboardingReward = 'onboarding.reward';

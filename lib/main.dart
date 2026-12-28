@@ -34,6 +34,7 @@ import 'services/auth_service.dart';
 import 'services/deep_link_service.dart';
 import 'services/user_service.dart';
 import 'config/screen_ids.dart';
+import 'consent/consent_screens.dart';
 import 'errors/app_error.dart';
 import 'errors/error_views.dart';
 import 'errors/read_retry.dart';
@@ -559,10 +560,12 @@ class _AppEntryScreenState extends State<AppEntryScreen> {
       );
     }
     if (_isProfileIncomplete) {
-      return ProfileSetupScreen(
-        initialProfile: _profile,
-        onCompleted: _handleProfileCompleted,
-        isRequiredFlow: true,
+      return ConsentGate(
+        child: ProfileSetupScreen(
+          initialProfile: _profile,
+          onCompleted: _handleProfileCompleted,
+          isRequiredFlow: true,
+        ),
       );
     }
     if (_showRewardFlow) {
