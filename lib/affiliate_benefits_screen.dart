@@ -2853,6 +2853,7 @@ class AffiliateRestaurantDetailSheet extends StatefulWidget {
     required this.coupons,
     required this.requiresLogin,
     required this.source,
+    this.benefitId,
     required this.isFavorite,
     required this.onFavoriteChanged,
     this.initialStampStatus,
@@ -2865,6 +2866,9 @@ class AffiliateRestaurantDetailSheet extends StatefulWidget {
   final List<UserCoupon> coupons;
   final bool requiresLogin;
   final String source;
+
+  /// 다모아 혜택에서 들어왔을 때 그 혜택(계측용).
+  final String? benefitId;
   final bool isFavorite;
   final void Function(bool isFavorite) onFavoriteChanged;
   final StampStatus? initialStampStatus;
@@ -2986,6 +2990,8 @@ class _AffiliateRestaurantDetailSheetState
         AnalyticsEvents.paramRestaurantName: widget.restaurant.name,
         AnalyticsEvents.paramDetailSessionId: _detailSessionId,
         AnalyticsEvents.paramSource: widget.source,
+        if (widget.benefitId != null)
+          AnalyticsEvents.paramBenefitId: widget.benefitId,
         if (prev.restaurantId != null)
           AnalyticsEvents.paramPrevRestaurantId: prev.restaurantId,
         if (prev.source != null) AnalyticsEvents.paramPrevSource: prev.source,

@@ -988,26 +988,27 @@ class _MyScreenState extends State<MyScreen> {
             onTap: _openFavoriteRestaurants,
             indent: _kItemIndent,
           ),
-          // 다모아에서 하트로 저장한 혜택(목업 다모아_저장_목업_1223 안 C). 다모아 빌드에서만.
+          // 다모아에서 하트로 찜한 혜택(목업 다모아_찜_1227). 다모아가 켜졌을 때만.
           if (BenefitTab.enabled)
             ListenableBuilder(
               listenable: BenefitSaves.instance..ensureLoaded(),
               builder: (context, _) {
-                final n = BenefitSaves.instance.count;
+                final soon = SavedSections.of(
+                        BenefitSaves.instance.items, DateTime.now())
+                    .soon
+                    .length;
                 return _buildMenuRow(
-                  leading: const Text('저장한 혜택 모아보기', style: _kItemTitleStyle),
-                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (n > 0)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 4),
-                        child: Text('$n',
+                  leading: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('찜한 혜택', style: _kItemTitleStyle),
+                      if (soon > 0)
+                        Text('3일 안에 끝나는 혜택 $soon개',
                             style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF4F46E5))),
-                      ),
-                    _buildChevron(),
-                  ]),
+                                fontSize: 12, color: Color(0xFF6B7280))),
+                    ],
+                  ),
+                  trailing: _buildChevron(),
                   onTap: () => SavedBenefitsScreen.open(context),
                   indent: _kItemIndent,
                 );

@@ -4,18 +4,27 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/remote_text_service.dart';
 import 'benefit_hub_api_source.dart';
 import 'hub_benefit.dart';
 
-/// 혜택 탭을 켤지. **준비 단계라 빌드 옵션으로만 켠다** — `--dart-define=BENEFIT_TAB=true`.
+/// 왼쪽 탭을 「다모아」로 켤지. 원격 설정 `benefit_tab_enabled`(기본 꺼짐) — 문제가 생기면 앱 업데이트 없이 끈다.
+/// 개발 중에는 `--dart-define=BENEFIT_TAB=true` 로 늘 켠다.
 ///
-/// 원격 설정으로 켜지 않는 이유: 지금 데이터는 샘플이라 운영 사용자에게 보이면 안 된다.
-/// 허브 앱용 API 가 붙으면 그때 원격 설정 키(benefit_tab_enabled)로 옮긴다.
+/// 앱이 켜져 있는 동안에는 처음 읽은 값을 그대로 쓴다 — 도중에 바뀌면 탭 · MY · 로그인 화면이 서로 어긋난다.
+/// 그래서 원격에서 바꾼 값은 **받은 다음 실행부터** 보인다.
 abstract final class BenefitTab {
-  static const bool enabled = bool.fromEnvironment('BENEFIT_TAB');
+  static const bool _forced = bool.fromEnvironment('BENEFIT_TAB');
+
+  static bool get enabled => debugEnabled ?? _latched;
+  static final bool _latched = _forced || RemoteText.boolValue('benefit_tab_enabled');
+
+  @visibleForTesting
+  static bool? debugEnabled;
 
   /// 하단 바 · 화면 제목 — 「다모아」(허브 12/22 확정).
   static const String label = '다모아';
+  static const String iconAsset = 'assets/images/nav_damoa.svg';
 
   /// 허브 대신 12/09 샘플을 쓴다 — `--dart-define=BENEFIT_HUB_SAMPLE=true`. 화면만 볼 때.
   static const bool useSample = bool.fromEnvironment('BENEFIT_HUB_SAMPLE');

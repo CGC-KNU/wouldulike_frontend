@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'hub_benefit.dart';
 
-/// 저장한 혜택 하나 — 저장할 때의 내용([HubBenefit.raw])과 저장한 때.
+/// 찜한 혜택 하나 — 저장할 때의 내용([HubBenefit.raw])과 저장한 때.
 class SavedBenefit {
   const SavedBenefit({required this.benefit, required this.savedAt});
 
@@ -29,11 +29,11 @@ class SavedBenefit {
   }
 }
 
-/// 다모아 하트로 저장한 혜택(목업 다모아_저장_목업_1223, 안 C — 1223 민찬).
+/// 다모아 하트로 찜한 혜택(목업 다모아_찜_1227).
 ///
 /// **기기에만 둔다**(찜한 식당과 같다, 1223 결정). 앱을 지우거나 폰을 바꾸면 사라진다.
-/// 허브는 끝난 혜택을 목록에서 빼므로, 저장할 때 내용을 통째로 남겨 「끝났어요」로 보여 준다.
-/// 끝난 것은 사용자가 「끝난 혜택 지우기」로 지울 때까지 둔다.
+/// 허브 목록에서 빠져도 다시 그리려고 찜할 때 내용을 통째로 남긴다.
+/// 기한이 지난 찜은 마감 다음 날 0시부터 저절로 지운다(1227 결정, 휴대폰의 오늘 기준). 마감일이 없으면 남는다.
 class BenefitSaves extends ChangeNotifier {
   BenefitSaves._();
 
@@ -47,7 +47,14 @@ class BenefitSaves extends ChangeNotifier {
 
   bool get loaded => _loaded;
 
-  /// 저장한 차례(먼저 저장한 것이 앞).
+  /// 오늘. 테스트에서 고정한다.
+  @visibleForTesting
+  DateTime Function() clock = DateTime.now;
+
+  static bool _over(SavedBenefit e, DateTime now) =>
+      BenefitPeriod.of(e.benefit, now).kind == PeriodKind.closed;
+
+  /// 찜한 차례(먼저 찜한 것이 앞).
   List<SavedBenefit> get items => List.unmodifiable(_items);
   int get count => _items.length;
   bool contains(String id) => _items.any((e) => e.id == id);
@@ -72,7 +79,10 @@ class BenefitSaves extends ChangeNotifier {
       debugPrint('[BenefitSaves] load failed: $e');
     }
     _loaded = true;
+    final n = _items.length;
+    _items.removeWhere((e) => _over(e, clock()));
     notifyListeners();
+    if (_items.length != n) await _write();
   }
 
   Future<void> _write() async {
@@ -103,20 +113,17 @@ class BenefitSaves extends ChangeNotifier {
     return before;
   }
 
-  /// 「끝난 혜택 지우기」. 지운 개수와 되돌릴 목록.
-  Future<(int, List<SavedBenefit>)> clearEnded(DateTime now) async {
+  /// 기한이 지난 찜을 지운다. 불러올 때 한 번 하고, 켜 둔 채 날이 바뀔 수 있어 찜 화면을 열 때도 한다.
+  Future<void> dropEnded(DateTime now) async {
     await ensureLoaded();
-    final before = List<SavedBenefit>.of(_items);
-    _items.removeWhere((e) => BenefitPeriod.of(e.benefit, now).kind == PeriodKind.closed);
-    final n = before.length - _items.length;
-    if (n > 0) {
-      notifyListeners();
-      await _write();
-    }
-    return (n, before);
+    final n = _items.length;
+    _items.removeWhere((e) => _over(e, now));
+    if (_items.length == n) return;
+    notifyListeners();
+    await _write();
   }
 
-  /// 「되돌리기」 — [remove] · [clearEnded] 가 돌려준 목록으로.
+  /// 「되돌리기」 — [remove] 가 돌려준 목록으로.
   Future<void> restore(List<SavedBenefit> snapshot) async {
     _items
       ..clear()
@@ -150,44 +157,55 @@ class BenefitSaves extends ChangeNotifier {
     _items.clear();
     _loading = null;
     _loaded = false;
+    clock = DateTime.now;
   }
 }
 
-/// 저장 목록의 세 칸 — 받을 수 있어요 · 시작 전 · 끝났어요(목업 1223).
-/// 칸 안은 곧 끝나는 순(마감 없는 것은 뒤), 같으면 최근에 저장한 것이 앞.
+/// 찜한 혜택의 세 칸(1227 결정). 허브 혜택의 38% 는 마감일이 없어 마감순만으로는 못 세운다.
+///   - 곧 끝나요: 오늘 ~ 3일 안, 마감 가까운 순
+///   - 받을 수 있어요: 나머지(마감일 없는 것 포함), 나중에 찜한 순
+///   - 시작 전: 시작 가까운 순
+/// 기한이 지난 것은 어디에도 없다.
 class SavedSections {
-  const SavedSections({required this.now, required this.upcoming, required this.ended});
+  const SavedSections({required this.soon, required this.now, required this.upcoming});
 
+  static const int soonDays = 3;
+
+  final List<SavedBenefit> soon;
   final List<SavedBenefit> now;
   final List<SavedBenefit> upcoming;
-  final List<SavedBenefit> ended;
 
-  bool get isEmpty => now.isEmpty && upcoming.isEmpty && ended.isEmpty;
+  bool get isEmpty => soon.isEmpty && now.isEmpty && upcoming.isEmpty;
 
   static SavedSections of(List<SavedBenefit> items, DateTime today) {
-    int left(SavedBenefit e) => e.benefit.daysLeftOn(today) ?? 1 << 30;
-    int byDue(SavedBenefit a, SavedBenefit b) {
-      final c = left(a).compareTo(left(b));
-      return c != 0 ? c : b.savedAt.compareTo(a.savedAt);
-    }
-
-    final now = <SavedBenefit>[], up = <SavedBenefit>[], end = <SavedBenefit>[];
-    for (final e in items) {
+    // 같은 값이면 나중에 찜한 것이 앞. 같은 때 찜했으면 뒤에 담긴 것이 앞.
+    final latest = [for (final (i, e) in items.indexed) (i, e)]..sort((a, b) {
+        final c = b.$2.savedAt.compareTo(a.$2.savedAt);
+        return c != 0 ? c : b.$1.compareTo(a.$1);
+      });
+    final soon = <SavedBenefit>[], now = <SavedBenefit>[], up = <SavedBenefit>[];
+    for (final (_, e) in latest) {
       switch (BenefitPeriod.of(e.benefit, today).kind) {
         case PeriodKind.closed:
-          end.add(e);
+          break;
         case PeriodKind.upcoming:
           up.add(e);
         default:
-          now.add(e);
+          final left = e.benefit.always ? null : e.benefit.daysLeftOn(today);
+          (left != null && left <= soonDays ? soon : now).add(e);
       }
     }
-    now.sort(byDue);
-    up.sort((a, b) {
-      final c = a.benefit.applyFrom!.compareTo(b.benefit.applyFrom!);
-      return c != 0 ? c : byDue(a, b);
+    _stableSort(soon, (e) => e.benefit.deadline!);
+    _stableSort(up, (e) => e.benefit.applyFrom!);
+    return SavedSections(soon: soon, now: now, upcoming: up);
+  }
+
+  /// List.sort 는 같은 값의 차례를 지켜 주지 않는다.
+  static void _stableSort(List<SavedBenefit> list, DateTime Function(SavedBenefit) key) {
+    final at = {for (final (i, e) in list.indexed) e: i};
+    list.sort((a, b) {
+      final c = key(a).compareTo(key(b));
+      return c != 0 ? c : at[a]! - at[b]!;
     });
-    end.sort((a, b) => b.savedAt.compareTo(a.savedAt));
-    return SavedSections(now: now, upcoming: up, ended: end);
   }
 }

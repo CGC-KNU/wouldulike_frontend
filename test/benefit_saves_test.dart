@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:new1/benefit_hub/benefit_saves.dart';
+import 'package:new1/benefit_hub/damoa_text.dart';
 import 'package:new1/benefit_hub/damoa_widgets.dart';
 import 'package:new1/benefit_hub/hub_benefit.dart';
 import 'package:new1/benefit_hub/saved_benefits_screen.dart';
@@ -36,10 +37,14 @@ HubBenefit b(String id, {String? from, String? until = '2026-12-30', int? daysLe
 
 final saves = BenefitSaves.instance;
 
+Finder txt(String t) =>
+    find.byWidgetPredicate((w) => w is DamoaText && w.text.replaceAll('\u00a0', ' ') == t);
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     saves.resetForTest();
+    saves.clock = () => now;
   });
 
   test('저장 → 앱을 다시 켜도 그대로, days_left 만 있던 마감도 날짜로 남는다', () async {
@@ -49,32 +54,42 @@ void main() {
     expect(saves.count, 2);
 
     saves.resetForTest(); // 앱을 다시 켠 것처럼
+    saves.clock = () => now;
     await saves.ensureLoaded();
     expect(saves.items.map((e) => e.id), ['a', 'b']);
     expect(saves.items.first.benefit.deadline, DateTime(2026, 12, 26));
     expect(saves.items.first.savedAt, now);
   });
 
-  test('세 칸: 받을 수 있어요(곧 끝나는 순) · 시작 전 · 끝났어요', () async {
-    await saves.add(b('far', until: '2027-01-31'), now: now);
-    await saves.add(b('soon', until: '2026-12-24'), now: now);
-    await saves.add(b('always', until: null), now: now);
-    await saves.add(b('later', from: '2026-12-28'), now: now);
-    await saves.add(b('gone', until: '2026-12-20'), now: now);
+  test('세 칸: 곧 끝나요(마감순) · 받을 수 있어요(나중에 찜한 순) · 시작 전(시작순)', () async {
+    var t = now;
+    Future<void> add(HubBenefit x) => saves.add(x, now: t = t.add(const Duration(minutes: 1)));
+    await add(b('d3', until: '2026-12-26'));
+    await add(b('today', until: '2026-12-23'));
+    await add(b('none', until: null));
+    await add(b('d4', until: '2026-12-27'));
+    await add(b('open28', from: '2026-12-28'));
+    await add(b('open25', from: '2026-12-25'));
+    await add(b('gone', until: '2026-12-22'));
     final s = SavedSections.of(saves.items, now);
-    expect(s.now.map((e) => e.id), ['soon', 'far', 'always']);
-    expect(s.upcoming.map((e) => e.id), ['later']);
-    expect(s.ended.map((e) => e.id), ['gone']);
+    expect(s.soon.map((e) => e.id), ['today', 'd3']);
+    expect(s.now.map((e) => e.id), ['d4', 'none'], reason: '마감일이 없어도 찜한 순에 섞인다');
+    expect(s.upcoming.map((e) => e.id), ['open25', 'open28']);
   });
 
-  test('끝난 혜택 지우기와 되돌리기', () async {
-    await saves.add(b('a'), now: now);
-    await saves.add(b('gone', until: '2026-12-20'), now: now);
-    final (n, before) = await saves.clearEnded(now);
-    expect(n, 1);
-    expect(saves.items.map((e) => e.id), ['a']);
-    await saves.restore(before);
-    expect(saves.items.map((e) => e.id), ['a', 'gone']);
+  test('기한이 지난 찜은 마감 다음 날 0시부터 없고, 기기에서도 지워진다', () async {
+    await saves.add(b('a', until: '2026-12-23'), now: now);
+    await saves.add(b('none', until: null), now: now);
+    await saves.dropEnded(DateTime(2026, 12, 23, 23, 59));
+    expect(saves.count, 2);
+    expect(SavedSections.of(saves.items, DateTime(2026, 12, 24)).soon, isEmpty);
+
+    saves.resetForTest(); // 다음 날 앱을 켬
+    saves.clock = () => DateTime(2026, 12, 24);
+    await saves.ensureLoaded();
+    expect(saves.items.map((e) => e.id), ['none']);
+    final prefs = await SharedPreferences.getInstance();
+    expect(jsonDecode(prefs.getString('benefit_saved_v1')!), hasLength(1));
   });
 
   test('새 허브 목록에 같은 혜택이 있으면 저장본을 새 내용으로', () async {
@@ -109,19 +124,19 @@ void main() {
     ));
     await tester.tap(find.text('열기'));
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.favorite_border), findsOneWidget);
-    await tester.tap(find.byTooltip('저장하기'));
+    expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
+    await tester.tap(find.byTooltip('찜하기'));
     await tester.pump();
     expect(saves.contains('a'), isTrue);
-    expect(find.byIcon(Icons.favorite), findsOneWidget);
-    expect(find.text('저장했어요 · MY › 저장한 혜택에서 볼 수 있어요'), findsOneWidget);
+    expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
+    expect(find.text('찜했어요. MY에서 볼 수 있어요'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
-    expect(find.textContaining('저장했어요'), findsNothing, reason: '안내는 잠깐만');
+    expect(find.textContaining('찜했어요'), findsNothing, reason: '안내는 잠깐만');
 
-    await tester.tap(find.byTooltip('저장 풀기'));
+    await tester.tap(find.byTooltip('찜 해제'));
     await tester.pump();
     expect(saves.contains('a'), isFalse);
-    expect(find.text('저장을 풀었어요'), findsOneWidget);
+    expect(find.text('찜을 풀었어요'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
   });
 
@@ -137,8 +152,8 @@ void main() {
     ));
     await tester.tap(find.text('열기'));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('저장하기'), findsNothing);
-    expect(find.byIcon(Icons.favorite_border), findsNothing);
+    expect(find.byTooltip('찜하기'), findsNothing);
+    expect(find.byIcon(Icons.favorite_border_rounded), findsNothing);
   });
 
   testWidgets('끝난 혜택 상세: 받는 버튼은 잠그고 끝난 날을 알린다, 원문은 열린다', (tester) async {
@@ -160,42 +175,33 @@ void main() {
         isNotNull);
   });
 
-  testWidgets('저장 목록: 세 칸, 줄 하트로 풀고 되돌리기', (tester) async {
+  testWidgets('찜한 혜택: 칸 제목 · 지난 것은 없음 · 하트로 풀고 되돌리기', (tester) async {
     await saves.add(b('a'), now: now);
+    await saves.add(b('soon', until: '2026-12-24'), now: now);
     await saves.add(b('later', from: '2026-12-28'), now: now);
     await saves.add(b('gone', until: '2026-12-20'), now: now);
     await pumpSaved(tester);
-    expect(find.text('3건'), findsOneWidget);
-    for (final t in ['받을 수 있어요', '시작 전']) {
-      expect(find.text(t), findsOneWidget);
-    }
-    expect(find.text('끝났어요'), findsNWidgets(2), reason: '칸 제목 + 줄의 기간 칩');
-    expect(find.text('끝난 혜택 지우기'), findsOneWidget);
+    final y = [
+      for (final t in ['곧 끝나요', '받을 수 있어요', '시작 전']) tester.getTopLeft(find.text(t)).dy
+    ];
+    expect(y, orderedEquals([...y]..sort()));
+    expect(find.byType(SavedBenefitCard), findsNWidgets(3));
+    expect(saves.contains('gone'), isFalse, reason: '화면을 열 때도 지운다');
 
-    await tester.tap(find.byTooltip('저장 풀기').first);
+    await tester.tap(find.descendant(
+        of: find.byKey(const ValueKey('saved-a')), matching: find.byTooltip('찜 해제')));
     await tester.pumpAndSettle();
     expect(saves.contains('a'), isFalse);
-    expect(find.text('혜택 a'), findsNothing);
-    expect(find.text('저장을 풀었어요'), findsOneWidget);
+    expect(txt('한 줄 a'), findsNothing);
+    expect(find.text('찜을 풀었어요'), findsOneWidget);
     await tester.tap(find.text('되돌리기'));
     await tester.pumpAndSettle();
-    expect(saves.contains('a'), isTrue);
-    expect(find.text('혜택 a'), findsOneWidget);
-  });
-
-  testWidgets('끝난 혜택 지우기를 누르면 끝났어요 칸이 사라진다', (tester) async {
-    await saves.add(b('a'), now: now);
-    await saves.add(b('gone', until: '2026-12-20'), now: now);
-    await pumpSaved(tester);
-    await tester.tap(find.text('끝난 혜택 지우기'));
-    await tester.pumpAndSettle();
-    expect(find.text('끝났어요'), findsNothing);
-    expect(find.text('끝난 혜택 1개를 지웠어요'), findsOneWidget);
+    expect(txt('한 줄 a'), findsOneWidget);
   });
 
   testWidgets('저장한 게 없으면 빈 화면과 혜택 보러 가기', (tester) async {
     await pumpSaved(tester);
-    expect(find.text('저장한 혜택이 없어요'), findsOneWidget);
+    expect(find.text('찜한 혜택이 없어요'), findsOneWidget);
     expect(find.text('혜택 보러 가기'), findsOneWidget);
   });
 }

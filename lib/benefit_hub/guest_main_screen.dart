@@ -18,13 +18,13 @@ import 'benefit_widgets.dart';
 import 'damoa_widgets.dart';
 import 'hub_benefit.dart';
 
-/// 로그인 전 둘러보기(BENEFIT_TAB 빌드에서만). 로그인 화면 「지금은 괜찮아요」로 들어온다.
+/// 로그인 전 둘러보기(다모아가 켜졌을 때만). 로그인 화면 「지금은 괜찮아요」로 들어온다.
 ///
 /// 12/10 결정(목업 비로그인_매거진_목업_1210):
 /// - 입구는 로그인 화면에만 둔다.
 /// - 혜택 탭만 열린다. 홈(지도) · MY 를 누르면 로그인 화면으로 간다.
 /// - 맨 위에 가입 카드를 늘 둔다(닫기 없음).
-/// - 매거진은 흐리게 보여 주고, 로그인하면 볼 수 있다. 🔔 · ♡ 도 로그인 뒤에.
+/// - 다모아는 흐리게 보여 주고, 로그인하면 볼 수 있다. 🔔 · ♡ 도 로그인 뒤에.
 /// - 대조군은 두지 않는다.
 ///
 /// 로그인 API 를 하나도 부르지 않는다 — 매장 목록(affiliate-restaurants/)은 토큰 없이 열려 있다.
@@ -55,7 +55,7 @@ class _GuestMainScreenState extends State<GuestMainScreen> {
     });
   }
 
-  /// [entry]: 무엇을 눌러 로그인하러 갔는지(가입 카드 · 흐린 매거진 · 홈 탭 · MY 탭).
+  /// [entry]: 무엇을 눌러 로그인하러 갔는지(가입 카드 · 흐린 다모아 · 홈 탭 · MY 탭).
   Future<void> _openLogin(String entry) async {
     AnalyticsLogger.logEvent(AnalyticsEvents.benefitGuestLogin, parameters: {
       AnalyticsEvents.paramEntryPoint: entry,
@@ -96,7 +96,7 @@ class _GuestMainScreenState extends State<GuestMainScreen> {
         tabs: const [
           LiquidGlassTab(
             label: BenefitTab.label,
-            assetPath: 'assets/images/nav_event.svg',
+            assetPath: BenefitTab.iconAsset,
           ),
           LiquidGlassTab(label: '홈', assetPath: 'assets/images/nav_map.svg'),
           LiquidGlassTab(label: 'MY', assetPath: 'assets/images/my.svg'),
@@ -125,7 +125,7 @@ class _GuestMainScreenState extends State<GuestMainScreen> {
   }
 }
 
-/// 로그인 전 혜택 탭 본문: 가입 카드(맨 위, 늘) + 흐린 매거진 + 로그인 안내.
+/// 로그인 전 혜택 탭 본문: 가입 카드(맨 위, 늘) + 흐린 다모아 + 로그인 안내.
 class GuestBenefitView extends StatefulWidget {
   const GuestBenefitView({super.key, required this.onLogin, this.now});
 
@@ -140,10 +140,9 @@ class GuestBenefitView extends StatefulWidget {
 
 class _GuestBenefitViewState extends State<GuestBenefitView> {
   /// 흐린 미리보기는 이 높이까지만 그린다 — 읽히지 않는 화면을 길게 내리게 하지 않는다.
-  static const double _previewHeight = 1100;
+  static const double _previewHeight = 900;
 
   BenefitHubFeed _feed = BenefitHubFeed.empty;
-  List<AffiliateRestaurantSummary> _partners = const [];
   String? _campus;
   String? _pickedName;
   bool _loading = true;
@@ -178,7 +177,6 @@ class _GuestBenefitViewState extends State<GuestBenefitView> {
     if (!mounted) return;
     setState(() {
       _pickedName = results[1] as String?;
-      _partners = partners;
       _campus = campus;
       _feed = feed;
       _loading = false;
@@ -189,35 +187,32 @@ class _GuestBenefitViewState extends State<GuestBenefitView> {
     final band = _feed.academicBand(_campus, _now);
     // 로그인한 혜택 탭(HomeContent)과 같은 좌우 여백.
     final side = MediaQuery.of(context).size.width * 0.04;
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: side),
+    return SizedBox(
+      width: MediaQuery.of(context).size.width,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
           if (band != null)
             Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: EdgeInsets.symmetric(horizontal: side),
               child: DamoaAcademicBand(event: band, now: _now),
             ),
-          BenefitHubSections(
-            feed: _feed,
-            campus: _campus,
-            college: null,
-            now: _now,
-            // 로그인 전에는 MY(저장한 혜택)에 못 들어가므로 하트를 숨긴다.
-            canSave: false,
-            loading: _loading,
-            onPickCollege: () {},
-            wouldulikeSection: const SizedBox.shrink(),
-            partners: PartnerBenefitInfo(
-              restaurants: _partners,
-              isInProgress: (_) => false,
-              stampLabel: (_) => '',
-              couponLabel: (_) => '',
-              onOpen: (_) {},
-              onOpenCouncilMatch: (_, __) {},
-            ),
+          CustomScrollView(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            slivers: [
+              BenefitHubSections(
+                feed: _feed,
+                campus: _campus,
+                college: null,
+                now: _now,
+                sidePadding: side,
+                // 로그인 전에는 MY(찜한 혜택)에 못 들어가므로 하트를 숨긴다.
+                member: false,
+                loading: _loading,
+              ),
+            ],
           ),
         ],
       ),
@@ -256,7 +251,7 @@ class _GuestBenefitViewState extends State<GuestBenefitView> {
         SliverToBoxAdapter(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => widget.onLogin('magazine'),
+            onTap: () => widget.onLogin('damoa'),
             child: SizedBox(
               height: _previewHeight,
               child: Stack(
@@ -301,9 +296,9 @@ class _GuestBenefitViewState extends State<GuestBenefitView> {
                     left: 24,
                     right: 24,
                     top: 120,
-                    child: GuestMagazineLock(
+                    child: GuestDamoaLock(
                       campus: _campus,
-                      onTap: () => widget.onLogin('magazine'),
+                      onTap: () => widget.onLogin('damoa'),
                     ),
                   ),
                 ],
@@ -351,19 +346,19 @@ class GuestSignupCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            hasPick ? '로그인하면 바로 지갑에 담아 드려요' : '로그인하면 혜택 매거진도 함께 열려요',
+            hasPick ? '로그인하면 바로 지갑에 담아 드려요' : '로그인하면 다모아도 함께 열려요',
             style: benefitText(13, FontWeight.w500, BenefitColors.body),
           ),
           const SizedBox(height: 14),
           SizedBox(
             width: double.infinity,
-            height: 48,
+            height: 54,
             child: FilledButton(
               onPressed: onTap,
               style: FilledButton.styleFrom(
                 backgroundColor: BenefitColors.primary,
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
+                    borderRadius: BorderRadius.circular(14)),
               ),
               child: Text(hasPick ? '로그인하고 쿠폰 받기' : '로그인하고 시작하기',
                   style: benefitText(15, FontWeight.w700, Colors.white)),
@@ -375,9 +370,9 @@ class GuestSignupCard extends StatelessWidget {
   }
 }
 
-/// 흐린 매거진 위 안내.
-class GuestMagazineLock extends StatelessWidget {
-  const GuestMagazineLock(
+/// 흐린 다모아 위 안내.
+class GuestDamoaLock extends StatelessWidget {
+  const GuestDamoaLock(
       {super.key, required this.campus, required this.onTap});
 
   final String? campus;
@@ -410,11 +405,11 @@ class GuestMagazineLock extends StatelessWidget {
                 color: BenefitColors.primary, size: 22),
           ),
           const SizedBox(height: 12),
-          Text('로그인하면 혜택 매거진을 볼 수 있어요',
+          Text('로그인하면 다모아를 볼 수 있어요',
               textAlign: TextAlign.center,
               style: benefitText(16, FontWeight.w800, BenefitColors.title)),
           const SizedBox(height: 6),
-          Text('$who 학사 일정 · 학생회 제휴 · 대학생 혜택을\n한곳에 모아 뒀어요',
+          Text('$who 학사 일정과 학생회 제휴,\n학교 밖 할인을 모아 뒀어요',
               textAlign: TextAlign.center,
               style: benefitText(13, FontWeight.w500, BenefitColors.muted,
                   height: 1.45)),

@@ -435,17 +435,19 @@ class _MainAppScreenState extends State<MainAppScreen>
         // 탭이 셋이라 좌우 폭을 줄였다.
         widthFactor: 0.72,
         maxWidth: 400,
-        tabs: const [
-          // 혜택 탭(준비 단계): BENEFIT_TAB 빌드에서만 이름이 바뀐다. tab_name 은 'event' 그대로(지표 연속).
+        tabs: [
+          // 혜택 탭(준비 단계): 켜졌을 때만 이름과 아이콘이 바뀐다. tab_name 은 'event' 그대로(지표 연속).
           LiquidGlassTab(
             label: BenefitTab.enabled ? BenefitTab.label : '이벤트',
-            assetPath: 'assets/images/nav_event.svg',
+            assetPath: BenefitTab.enabled
+                ? BenefitTab.iconAsset
+                : 'assets/images/nav_event.svg',
           ),
-          LiquidGlassTab(
+          const LiquidGlassTab(
             label: '홈',
             assetPath: 'assets/images/nav_map.svg',
           ),
-          LiquidGlassTab(
+          const LiquidGlassTab(
             label: 'MY',
             assetPath: 'assets/images/my.svg',
           ),

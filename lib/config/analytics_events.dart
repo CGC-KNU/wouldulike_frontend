@@ -37,14 +37,20 @@ class AnalyticsEvents {
   // ----- 혜택 탭(왼쪽 탭, 준비 단계 · BENEFIT_TAB 빌드에서만) -----
   /// 혜택 탭 카드 · 줄을 누름. benefit_id · benefit_origin(council/brand/public) · list_name(섹션) · position.
   static const AnalyticsEvent benefitCardClick = AnalyticsEvent._('benefit_card_click');
+  /// 다모아 카드 · 줄 노출(절반 이상 1초, 세션에 한 번). 추천 · 묶음 · 우리 매장(benefit_origin=store).
+  static const AnalyticsEvent benefitImpression = AnalyticsEvent._('benefit_impression');
+  /// 다모아 카테고리 칩. benefit_group(전체는 all).
+  static const AnalyticsEvent benefitGroupSelect = AnalyticsEvent._('benefit_group_select');
+  /// 다모아 목록을 못 받아 「다시 시도」를 누름.
+  static const AnalyticsEvent benefitRetry = AnalyticsEvent._('benefit_retry');
   /// 받기 ↗ — 외부 사이트로 보냄. 방학 베타에서 클릭이 많은 수집처만 남기는 근거(목업 ② 4번).
   static const AnalyticsEvent benefitOutlink = AnalyticsEvent._('benefit_outlink');
   /// 단과대 고르기 시트를 닫음. result: saved / later, college.
   static const AnalyticsEvent benefitCollegeSelect = AnalyticsEvent._('benefit_college_select');
-  /// 다모아 상세의 하트 — action: add / remove. 저장한 혜택은 기기에만 있어 저장 수는 이 이벤트로만 센다.
+  /// 다모아 하트(찜) — action: add / remove. 찜한 혜택은 기기에만 있어 찜 수는 이 이벤트로만 센다.
   static const AnalyticsEvent benefitSaveToggle = AnalyticsEvent._('benefit_save_toggle');
   static const AnalyticsEvent benefitCalendarOpen = AnalyticsEvent._('benefit_calendar_open');
-  /// 로그인 전 둘러보기에서 로그인하러 감. entry_point: signup_card / magazine / tab_home / tab_my.
+  /// 로그인 전 둘러보기에서 로그인하러 감. entry_point: signup_card / damoa / tab_home / tab_my.
   static const AnalyticsEvent benefitGuestLogin = AnalyticsEvent._('benefit_guest_login');
   static const AnalyticsEvent couponRedeemed = AnalyticsEvent._('coupon_redeemed');
   /// 쿠폰 발급 (전환율 계산용: restaurant_id, coupon_issue_source)
@@ -258,7 +264,7 @@ class AnalyticsEvents {
   static const String paramCtaKind = 'cta_kind';
   /// 다모아 가까운 매장 상태(near · none · unknown · na)
   static const String paramStoreState = 'store_state';
-  /// 다모아 상세에서 누른 버튼(cta · source)
+  /// 다모아에서 밖으로 나간 버튼(cta · source · calendar)
   static const String paramButton = 'button';
   /// 단과대 이름(혜택 탭 학생회 제휴)
   static const String paramCollege = 'college';

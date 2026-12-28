@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:new1/benefit_hub/benefit_hub_sections.dart';
+import 'package:new1/benefit_hub/benefit_sheets.dart';
 import 'package:new1/benefit_hub/guest_main_screen.dart';
 import 'package:new1/benefit_hub/hub_benefit.dart';
 
@@ -131,11 +131,6 @@ void main() {
     });
   });
 
-  test('단과대 줄임말', () {
-    expect(shortCollege('공과대학'), '공대');
-    expect(shortCollege('IT대학'), 'IT대');
-    expect(shortCollege('자율전공학부'), '자율전공학부');
-  });
 
   testWidgets('로그인 전 가입 카드: 룰렛 식당이 있으면 그 쿠폰, 닫기 없음', (tester) async {
     var taps = 0;
@@ -155,5 +150,31 @@ void main() {
       ),
     ));
     expect(find.text('가입하면 바로 쓰는 쿠폰이 있어요'), findsOneWidget);
+  });
+
+  testWidgets('단과대 고르기: 제휴 있는 곳이 위, 동그라미는 한 줄로, 고르기 전에는 저장 못 함', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: CollegePickerSheet(
+          campus: '경북대',
+          colleges: ['가대학', '이름이 아주 긴 단과대학', '다대학', '라대학', '마대학', '바대학'],
+          counts: {'바대학': 3},
+          current: null,
+          firstVisit: true,
+        ),
+      ),
+    ));
+    expect(find.text('제휴 3'), findsOneWidget);
+    expect(find.textContaining('준비 중'), findsNothing);
+    expect(tester.getTopLeft(find.text('바대학')).dy < tester.getTopLeft(find.text('가대학')).dy, isTrue);
+    final x = {
+      for (final e in find.byIcon(Icons.radio_button_off_rounded).evaluate())
+        tester.getTopLeft(find.byWidget(e.widget)).dx
+    };
+    expect(x, hasLength(1));
+    expect(find.text('단과대를 먼저 골라 주세요'), findsOneWidget);
+    await tester.tap(find.text('바대학'));
+    await tester.pump();
+    expect(find.text('단과대를 먼저 골라 주세요'), findsNothing);
   });
 }

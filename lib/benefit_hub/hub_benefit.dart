@@ -257,6 +257,8 @@ class HubBenefit {
     this.where,
     this.imageCredit,
     this.howTo,
+    this.brand,
+    this.icon,
     this.raw,
   });
 
@@ -295,6 +297,12 @@ class HubBenefit {
   /// 사진 출처 — 공공누리 사진은 출처를 꼭 같이 보인다.
   final String? imageCredit;
   final String? howTo;
+
+  /// 브랜드 이름(허브 brand). 없으면 [provider] 를 다듬어 쓴다.
+  final String? brand;
+
+  /// 그림 이름. 아직 허브가 안 보내는 칸 — 오면 앱의 규칙보다 먼저 쓴다(damoa_icons.dart).
+  final String? icon;
 
   /// 허브 항목 id. 같은 캠페인 묶음(group_key)은 서버에서 한 줄로 합쳐 온다고 본다.
   final String id;
@@ -403,13 +411,14 @@ class HubBenefit {
   String? get priceLine {
     final from = priceFrom, to = priceTo;
     if (from == null || to == null) return null;
-    return '${_won(from)} → ${_won(to)}';
+    return '${won(from)} → ${won(to)}';
   }
 
   /// 「경북대 441m」 — 가까이 있을 때만. unknown · none 은 아무것도 쓰지 않는다.
   String? get nearStoreLabel => storeState == StoreState.near ? nearStore?.label : null;
 
-  static String _won(int v) {
+  /// 「16,900원」
+  static String won(int v) {
     final s = v.abs().toString();
     final b = StringBuffer(v < 0 ? '-' : '');
     for (var i = 0; i < s.length; i++) {
@@ -512,6 +521,8 @@ class HubBenefit {
       where: _text(m['where']),
       imageCredit: _text(m['image_credit']),
       howTo: _text(m['how_to']),
+      brand: _text(m['brand']),
+      icon: _text(m['icon']),
     );
   }
 }
@@ -743,6 +754,7 @@ class BenefitHubFeed {
     this.total,
     this.savedAt,
     this.failed = false,
+    this.picks = const [],
   });
 
   static const empty = BenefitHubFeed(items: []);
@@ -783,9 +795,13 @@ class BenefitHubFeed {
         today: today,
         total: total,
         savedAt: savedAt ?? this.savedAt,
+        picks: picks,
       );
 
   final List<HubBenefit> items;
+
+  /// 허브가 고른 「오늘의 추천」(12/28 부터 옴, 브랜드가 안 겹친다). [items] 에 있으면 같은 객체.
+  final List<HubBenefit> picks;
   final List<TermBand> terms;
 
   /// 학교 → 학사력(띠를 누르면 보이는 시트).
@@ -805,6 +821,16 @@ class BenefitHubFeed {
     for (final raw in (json['items'] as List?) ?? const []) {
       final item = HubBenefit.tryParse(raw, today: today);
       if (item != null && seen.add(item.id)) items.add(item);
+    }
+    final byId = {for (final b in items) b.id: b};
+    final picks = <HubBenefit>[];
+    final rawPicks = json['picks'];
+    if (rawPicks is List) {
+      for (final raw in rawPicks) {
+        if (raw is! Map) continue;
+        final b = byId['${raw['id']}'] ?? HubBenefit.tryParse(raw['item'], today: today);
+        if (b != null && !picks.contains(b)) picks.add(b);
+      }
     }
     final terms = <TermBand>[
       for (final raw in (json['terms'] as List?) ?? const [])
@@ -843,12 +869,18 @@ class BenefitHubFeed {
       staleDays: HubBenefit._int(json['stale_days']) ?? 0,
       today: today,
       total: HubBenefit._int(json['total']),
+      picks: picks,
     );
   }
 
-  /// 「오늘의 추천」 — 허브 순서 그대로 앞에서 [count] 개(마감 지난 건 뺌). 고르는 세부 규칙은 허브 v1.
-  List<HubBenefit> featured(DateTime now, {int count = 10}) =>
-      live(now).take(count).toList();
+  /// 「오늘의 추천」 — 허브가 고른 [picks] 그대로. 없으면(옛 저장본) 목록 앞에서 [count] 개. 마감 지난 건 뺀다.
+  List<HubBenefit> featured(DateTime now, {int count = 10}) {
+    final chosen = [for (final b in picks) if (_isLive(b, now)) b];
+    return (chosen.isNotEmpty ? chosen : live(now)).take(count).toList();
+  }
+
+  static bool _isLive(HubBenefit b, DateTime now) =>
+      BenefitPeriod.of(b, now).kind != PeriodKind.closed || b.nextRoundNotice != null;
 
   /// 보일 묶음 — 허브 차례 그대로, 0 건 묶음은 숨긴다. 저장한 목록이면 마감이 빠져 0 이 될 수 있어 다시 센다.
   List<BenefitGroup> visibleGroups(DateTime now) {
@@ -876,9 +908,7 @@ class BenefitHubFeed {
   /// 마감된 것은 처음부터 뺀다(허브 화면 게시 기준과 같다).
   List<HubBenefit> live(DateTime now) => [
         for (final b in items)
-          if (BenefitPeriod.of(b, now).kind != PeriodKind.closed ||
-              b.nextRoundNotice != null)
-            b,
+          if (_isLive(b, now)) b,
       ];
 
   TermBand? termFor(String? campus, DateTime now) {

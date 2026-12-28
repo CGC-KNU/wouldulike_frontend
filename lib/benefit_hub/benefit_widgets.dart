@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
+import 'damoa_icons.dart';
 import 'hub_benefit.dart';
 
 /// 혜택 탭 공통 조각. 값은 목업(혜택탭_목업_1209) CSS 와 앱 기존 컴포넌트 값을 그대로 옮겼다.
@@ -11,12 +13,19 @@ abstract final class BenefitColors {
   static const title = Color(0xFF111827);
   static const body = Color(0xFF4B5563);
   static const muted = Color(0xFF6B7280);
-  static const faint = Color(0xFF8B95A1);
+  /// 작은 회색 글자. #8B95A1 은 흰 바탕에서 흐려(대비 3.0) [muted] 와 같은 값으로 맞췄다(목업 1224).
+  static const faint = Color(0xFF6B7280);
   static const line = Color(0xFFF1F2F4);
   static const lavender = Color(0xFFEEEDFC);
   static const studentBg = Color(0xFFEEF4FF);
   static const dueBg = Color(0xFFFDECEC);
   static const due = Color(0xFFE11D48);
+
+  /// 연분홍 바탕 위 작은 빨간 글자
+  static const dueText = Color(0xFFC8143C);
+  static const tag = Color(0xFFF3F4F6);
+  static const disabled = Color(0xFFC7D2FE);
+  static const heart = Color(0xFFE11D48);
   static const teal = Color(0xFF0F766E);
   static const tealBg = Color(0xFFE6F4F1);
   static const card = Color(0xFFECEDEF);
@@ -34,23 +43,6 @@ TextStyle benefitText(double size, FontWeight weight, Color color,
       height: height,
       letterSpacing: letterSpacing,
     );
-
-/// 그림 자리 바탕색. 이미지가 생기기 전까지 이름으로 고정된 파스텔을 고른다.
-Color benefitTint(String key) {
-  const tints = [
-    Color(0xFFFFF4D6),
-    Color(0xFFE7F5EC),
-    Color(0xFFEEF4FF),
-    Color(0xFFFDECEC),
-    Color(0xFFF3E8FF),
-    Color(0xFFE0F2FE),
-  ];
-  var h = 0;
-  for (final c in key.codeUnits) {
-    h = (h * 31 + c) & 0x7fffffff;
-  }
-  return tints[h % tints.length];
-}
 
 /// 섹션 머리: 「경북대 학생회 제휴   27곳 ›」
 class BenefitSectionHeader extends StatelessWidget {
@@ -72,7 +64,7 @@ class BenefitSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -108,7 +100,7 @@ class BenefitSectionHeader extends StatelessWidget {
               onTap: onMore,
               borderRadius: BorderRadius.circular(6),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                padding: const EdgeInsets.fromLTRB(8, 14, 0, 0),
                 child: Text('$moreLabel ›',
                     style: benefitText(13, FontWeight.w600, BenefitColors.muted)),
               ),
@@ -121,19 +113,24 @@ class BenefitSectionHeader extends StatelessWidget {
 
 enum BenefitTagTone { plain, student, wouldulike, due, campus }
 
+
 class BenefitTag extends StatelessWidget {
-  const BenefitTag(this.label, {super.key, this.tone = BenefitTagTone.plain});
+  const BenefitTag(this.label,
+      {super.key, this.tone = BenefitTagTone.plain, this.onCard = false});
 
   final String label;
   final BenefitTagTone tone;
 
+  /// 회색 카드 위면 보통 칩을 흰색으로.
+  final bool onCard;
+
   @override
   Widget build(BuildContext context) {
     final (bg, fg) = switch (tone) {
-      BenefitTagTone.plain => (const Color(0xFFF3F4F6), BenefitColors.muted),
+      BenefitTagTone.plain => (onCard ? Colors.white : BenefitColors.tag, BenefitColors.body),
       BenefitTagTone.student => (BenefitColors.studentBg, BenefitColors.primary),
-      BenefitTagTone.wouldulike => (BenefitColors.indigo, Colors.white),
-      BenefitTagTone.due => (BenefitColors.dueBg, BenefitColors.due),
+      BenefitTagTone.wouldulike => (BenefitColors.primary, Colors.white),
+      BenefitTagTone.due => (BenefitColors.dueBg, BenefitColors.dueText),
       BenefitTagTone.campus => (BenefitColors.tealBg, BenefitColors.teal),
     };
     return Container(
@@ -147,46 +144,104 @@ class BenefitTag extends StatelessWidget {
   }
 }
 
-/// 46×46 그림 칸. 이미지 URL 이 있으면 그걸, 없으면 이모지.
+/// 혜택 그림(SVG) 한 장. 바탕색은 그림마다 고정([damoaIconTiles]).
 class BenefitThumb extends StatelessWidget {
   const BenefitThumb({
     super.key,
     required this.benefit,
     this.size = 46,
     this.radius = 12,
-    this.fontSize = 22,
+    this.iconSize = 38,
   });
 
   final HubBenefit benefit;
   final double size;
   final double radius;
-  final double fontSize;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: benefitTile(benefit),
+          borderRadius: BorderRadius.circular(radius),
+        ),
+        child: BenefitIcon(benefit: benefit, size: iconSize),
+      );
+}
+
+class BenefitIcon extends StatelessWidget {
+  const BenefitIcon({super.key, required this.benefit, required this.size});
+
+  final HubBenefit benefit;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => SvgPicture.asset(
+        damoaIconAsset(damoaIconOf(benefit)),
+        width: size,
+        height: size,
+        excludeFromSemantics: true,
+      );
+}
+
+Color benefitTile(HubBenefit b) => Color(damoaIconTiles[damoaIconOf(b)]!);
+
+/// 다모아 시트 · 빈 화면의 큰 버튼. 높이 54 · 모서리 14 로 하나만 쓴다(목업 1224).
+class BenefitMainButton extends StatelessWidget {
+  const BenefitMainButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.ghost = false,
+    this.busy = false,
+  });
+
+  final String label;
+
+  /// null 이면 비활성.
+  final VoidCallback? onTap;
+
+  /// 회색 바탕(「원문 글 보기」).
+  final bool ghost;
+
+  /// 여는 중 — 두 번 눌리지 않게 막고 도는 표시.
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
-    final url = benefit.imageUrl;
-    final emoji = benefit.emoji ?? '🎁';
-    final fallback = Center(
-      child: Text(
-        emoji,
-        style: emoji.runes.length == 1 && emoji.codeUnitAt(0) < 128
-            // 「N」 같은 글자 로고는 굵게
-            ? benefitText(fontSize, FontWeight.w800, const Color(0xFF03C75A))
-            : TextStyle(fontSize: fontSize),
+    final fg = onTap == null && !busy
+        ? BenefitColors.navy
+        : ghost
+            ? BenefitColors.ink
+            : Colors.white;
+    return SizedBox(
+      width: double.infinity,
+      child: FilledButton(
+        onPressed: busy ? null : onTap,
+        style: FilledButton.styleFrom(
+          backgroundColor: ghost ? BenefitColors.tag : BenefitColors.primary,
+          disabledBackgroundColor: BenefitColors.disabled,
+          minimumSize: const Size(0, 54),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          elevation: 0,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        ),
+        child: busy
+            ? Semantics(
+                label: '여는 중',
+                child: const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                ),
+              )
+            : Text(label,
+                textAlign: TextAlign.center,
+                style: benefitText(16, FontWeight.w700, fg)),
       ),
-    );
-    return Container(
-      width: size,
-      height: size,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: benefitTint(benefit.title),
-        borderRadius: BorderRadius.circular(radius),
-      ),
-      child: url == null
-          ? fallback
-          : Image.network(url,
-              fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback),
     );
   }
 }
@@ -238,7 +293,7 @@ class BenefitChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = selected ? Colors.white : const Color(0xFF374151);
+    final fg = selected ? Colors.white : BenefitColors.body;
     return Material(
       color: selected ? BenefitColors.primary : Colors.white,
       borderRadius: BorderRadius.circular(999),

@@ -47,6 +47,7 @@ import 'benefit_hub/benefit_sheets.dart';
 import 'benefit_hub/benefit_widgets.dart';
 import 'benefit_hub/damoa_widgets.dart';
 import 'benefit_hub/hub_benefit.dart';
+import 'data/college_options.dart';
 
 bool _isValidHttpImageUrl(String? value) {
   if (value == null) return false;
@@ -155,17 +156,18 @@ class _HomeContentState extends State<HomeContent> {
   int _featuredBannerIndex = 0;
   final PageController _featuredBannerController = PageController();
 
-  // ===== 혜택 탭(준비 단계 · BENEFIT_TAB 빌드에서만) =====
-  // 이벤트 탭 배너는 그대로 맨 위에 두고, 그 아래에 혜택 모음(목업 혜택탭_목업_1209)을 붙인다.
-  static const bool _benefitTab = BenefitTab.enabled;
+  // ===== 다모아(원격 설정 benefit_tab_enabled 가 켜졌을 때만) =====
+  // 학사 일정 · 미션 띠 → 추천 → 우리 매장 → 내 단과대 → 기획전 · 배너 → 카테고리(목업 다모아_최종_1224).
+  final bool _benefitTab = BenefitTab.enabled;
   BenefitHubFeed _benefitFeed = BenefitHubFeed.empty;
   bool _benefitLoading = false;
   String? _benefitCampus;
   String? _benefitCollege;
 
-  /// 학생회 제휴 ↔ 우리 매장 맞추기용 전체 파트너 목록. [_affiliateRestaurants] 는
+  /// 「우리 매장 쿠폰」 칸과 학생회 제휴 ↔ 우리 매장 맞추기용 전체 매장 목록. [_affiliateRestaurants] 는
   /// 로그인 사용자면 「적립 중」 매장만 올 수 있어 따로 받는다.
   List<AffiliateRestaurantSummary> _benefitPartners = const [];
+  bool _benefitPartnersLoading = false;
 
   /// 배너류(프로모션/기획전/팝업)가 각자 대학가 필터링에 쓸 사용자 campus.
   /// 여러 곳에서 동시에 필요해 한 번만 조회해 공유한다.
@@ -187,49 +189,75 @@ class _HomeContentState extends State<HomeContent> {
     SurveyService.changes.addListener(_onSurveyChanged);
     _startBannerAutoScroll();
     if (_benefitTab) {
-      // 「현재 진행 중인 우주라이크 혜택」(목업 ⑧)은 예전 이벤트 탭 섹션을 되살려 쓴다.
+      // 내 쿠폰은 예전 이벤트 탭이 쓰던 길로 받는다.
       _loadAffiliateRestaurants();
+      _loadBenefitPartners();
       _loadBenefitHub(askCollege: true);
     }
+  }
+
+  /// 허브(최대 30초)를 기다리지 않고 우리 매장부터 보이게 따로 받는다.
+  Future<void> _loadBenefitPartners() async {
+    if (mounted) setState(() => _benefitPartnersLoading = true);
+    var list = const <AffiliateRestaurantSummary>[];
+    try {
+      list = List.of(await AffiliateService.fetchRestaurants())
+        ..shuffle(math.Random());
+    } catch (e) {
+      debugPrint('[Damoa] stores load failed: $e');
+    }
+    if (!mounted) return;
+    setState(() {
+      _benefitPartnersLoading = false;
+      if (list.isNotEmpty) _benefitPartners = list;
+    });
   }
 
   Future<void> _loadBenefitHub({bool askCollege = false}) async {
     if (mounted) setState(() => _benefitLoading = true);
     final campus = await _resolveUserCampus();
-    final results = await Future.wait<Object?>([
-      BenefitHubSource.instance.load(campus: campus),
-      campus == null ? Future<String?>.value() : BenefitProfile.college(campus),
-      AffiliateService.fetchRestaurants().catchError(
-          (Object e) => const <AffiliateRestaurantSummary>[]),
-    ]);
+    final college = campus == null ? null : await BenefitProfile.college(campus);
+    if (!mounted) return;
+    setState(() {
+      _benefitCampus = campus;
+      _benefitCollege = college;
+    });
+    final feed = await BenefitHubSource.instance.load(campus: campus);
     if (!mounted) return;
     setState(() {
       _benefitLoading = false;
-      _benefitCampus = campus;
-      _benefitFeed = results[0] as BenefitHubFeed;
-      _benefitCollege = results[1] as String?;
-      final partners = results[2] as List<AffiliateRestaurantSummary>;
-      if (partners.isNotEmpty) _benefitPartners = partners;
+      _benefitFeed = feed;
     });
-    // 저장한 혜택이 새 목록에 있으면 저장본을 새 내용으로(문구 · 마감 수정 반영).
+    // 찜한 혜택이 새 목록에 있으면 저장본을 새 내용으로(문구 · 마감 수정 반영).
     BenefitSaves.instance.refreshFrom(_benefitFeed);
     if (!askCollege || campus == null || _benefitCollege != null) return;
-    if ((_benefitFeed.colleges[campus] ?? const []).isEmpty) return;
+    if (_collegesOf(campus).isEmpty) return;
     if (await BenefitProfile.wasAsked()) return;
-    // 처음 한 번만 묻는다(목업 ④). 팝업 · 쿠폰 창이 떠 있으면 이번엔 넘기고 다음에 묻는다.
+    // 처음 한 번만 묻는다. 팝업 · 쿠폰 창이 떠 있으면 이번엔 넘기고 다음에 묻는다.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-      _pickBenefitCollege();
+      _pickBenefitCollege(firstVisit: true);
     });
   }
 
-  Future<void> _pickBenefitCollege() async {
+  void _retryBenefitHub() {
+    AnalyticsLogger.logEvent(AnalyticsEvents.benefitRetry);
+    // 실패 칸 대신 회색 자리를 보인다.
+    setState(() => _benefitFeed = BenefitHubFeed.empty);
+    _loadBenefitHub();
+  }
+
+  /// 학교 단과대 전체. 허브는 제휴가 있는 곳만 보내서 앱이 가진 목록을 쓴다.
+  List<String> _collegesOf(String campus) =>
+      kCollegeOptions[campus] ?? _benefitFeed.colleges[campus] ?? const [];
+
+  Future<void> _pickBenefitCollege({bool firstVisit = false}) async {
     final campus = _benefitCampus;
     if (campus == null) {
       _showHomeSnack('MY 에서 학교를 먼저 골라 주세요');
       return;
     }
-    final colleges = _benefitFeed.colleges[campus] ?? const <String>[];
+    final colleges = _collegesOf(campus);
     final now = DateTime.now();
     final picked = await CollegePickerSheet.show(
       context,
@@ -240,52 +268,130 @@ class _HomeContentState extends State<HomeContent> {
           for (final c in colleges) c: _benefitFeed.councilCount(campus, c, now),
         },
         current: _benefitCollege,
+        firstVisit: firstVisit,
       ),
     );
     await BenefitProfile.markAsked();
     if (picked == null || !mounted) return;
     await BenefitProfile.setCollege(campus, picked);
-    if (mounted) setState(() => _benefitCollege = picked);
+    if (!mounted) return;
+    setState(() => _benefitCollege = picked);
+    _showHomeSnack(_benefitFeed.councilCount(campus, picked, now) > 0
+        ? '$picked 제휴를 위에서 보여 드릴게요'
+        : '저장했어요. $picked 제휴가 올라오면 위에서 보여 드릴게요');
   }
 
-  Future<void> _openCouncilMatch(
-      HubBenefit benefit, AffiliateRestaurantSummary restaurant) async {
-    await _ensureAffiliateUserData();
-    if (!mounted) return;
-    final stamp = _resolvedStampStatusForAffiliate(restaurant);
-    await CouncilStoreSheet.show(
-      context,
-      CouncilStoreSheet(
-        benefit: benefit,
-        restaurant: restaurant,
-        coupons: _couponsForAffiliate(restaurant.id)
-            .where((c) => c.status == CouponStatus.issued)
-            .toList(),
-        stamp: stamp.target > 0 ? stamp : null,
-        requiresLogin: _affiliateRequiresLogin,
-        onOpenStore: () => _openAffiliateRestaurantDetail(restaurant),
-      ),
+  /// 이 매장에서 지금 쓸 수 있는 내 쿠폰, 곧 끝나는 것부터.
+  List<UserCoupon> _usableCoupons(int restaurantId) {
+    final now = DateTime.now();
+    return _shuffleCouponsForHome([
+      for (final c in _couponsForAffiliate(restaurantId))
+        if (c.expiresAt == null || !c.expiresAt!.isBefore(now)) c,
+    ]);
+  }
+
+  DamoaStore _damoaStore(AffiliateRestaurantSummary r) {
+    final benefit = _usableCoupons(r.id).firstOrNull?.benefit;
+    final hasCoupon = _usableCoupons(r.id).isNotEmpty;
+    final desc = r.description.trim(), category = r.category.trim();
+    return DamoaStore(
+      id: r.id,
+      name: r.name,
+      imageUrl: r.imageUrls.where(_isValidHttpImageUrl).firstOrNull,
+      description: desc.isNotEmpty ? desc : (category.isEmpty ? null : category),
+      couponTitle: hasCoupon ? (benefit?.resolvedTitle ?? '우주라이크 쿠폰') : null,
+      couponCond: benefit?.notesText ?? benefit?.subtitle,
     );
   }
 
-  Widget _buildBenefitSections() {
-    return BenefitHubSections(
-      feed: _benefitFeed,
-      campus: _benefitCampus,
-      college: _benefitCollege,
-      onPickCollege: _pickBenefitCollege,
-      loading: _benefitLoading,
-      onRetry: _loadBenefitHub,
-      wouldulikeSection: _buildAffiliateRestaurantsSection(),
-      partners: PartnerBenefitInfo(
-        restaurants:
-            _benefitPartners.isNotEmpty ? _benefitPartners : _affiliateRestaurants,
-        isInProgress: _isAffiliateInProgress,
-        stampLabel: _buildHomeStampLabel,
-        couponLabel: _buildHomeCouponLabel,
-        onOpen: _openAffiliateRestaurantDetail,
-        onOpenCouncilMatch: _openCouncilMatch,
-      ),
+  AffiliateRestaurantSummary? _benefitPartner(int id) =>
+      _benefitPartners.where((r) => r.id == id).firstOrNull;
+
+  DamoaStores _damoaStores() {
+    final mine = [
+      for (final r in _benefitPartners)
+        if (_benefitCampus == null || r.campus == _benefitCampus) r,
+    ];
+    final cards = [for (final r in mine) _damoaStore(r)];
+    return DamoaStores(
+      // 쓸 쿠폰이 있는 매장이 앞
+      shown: [
+        ...cards.where((s) => s.couponTitle != null),
+        ...cards.where((s) => s.couponTitle == null),
+      ],
+      loading: _benefitPartnersLoading,
+      couponCount: mine.fold(0, (n, r) => n + _usableCoupons(r.id).length),
+      byId: (id) => switch (_benefitPartner(id)) { final r? => _damoaStore(r), null => null },
+      onOpen: (id, {benefitId}) {
+        final r = _benefitPartner(id);
+        if (r != null) {
+          _openAffiliateRestaurantDetail(r, source: 'damoa', benefitId: benefitId);
+        }
+      },
+      onOpenAll: DeepLinkService.instance.openRestaurants,
+    );
+  }
+
+  /// 기획전 · 가로배너 · 친구 초대. 차례는 이벤트 탭과 같은 원격 설정(home_block_order).
+  Widget? _damoaPromo(double width) {
+    final blocks = [
+      for (final block
+          in RemoteText.resolveBlockOrder(RemoteText.string('home_block_order')))
+        if (block == 'mission')
+          (_welcomeMission == null ? _buildMissionBanner() : const SizedBox.shrink())
+        else
+          _buildHomeBlock(block, width),
+    ].where((w) => w is! SizedBox).toList();
+    if (blocks.isEmpty) return null;
+    return Padding(
+      padding: const EdgeInsets.only(top: 24),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: blocks),
+    );
+  }
+
+  Widget _buildDamoaBody(double padding, double width) {
+    final now = DateTime.now();
+    final band = _benefitFeed.academicBand(_benefitCampus, now);
+    final calendar = _benefitFeed.academicFor(_benefitCampus, now);
+    final welcome = _welcomeMission;
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(padding, 4, padding, 0),
+          sliver: SliverToBoxAdapter(
+            child: Column(children: [
+              if (band != null)
+                DamoaAcademicBand(
+                  event: band,
+                  now: now,
+                  onTap: calendar == null
+                      ? null
+                      : () => AcademicCalendarSheet.show(
+                          context, AcademicCalendarSheet(calendar: calendar, now: now)),
+                ),
+              if (welcome != null)
+                DamoaBand(
+                  pill: welcome.rewardReady ? '완료' : '${welcome.remainingCount}개 남음',
+                  title: welcome.rewardReady ? '선물이 도착했어요' : '미션 깨고 쿠폰 받아가세요',
+                  onTap: () => _openMissionScreen('welcome', welcome.remainingCount),
+                ),
+            ]),
+          ),
+        ),
+        BenefitHubSections(
+          feed: _benefitFeed,
+          campus: _benefitCampus,
+          college: _benefitCollege,
+          stores: _damoaStores(),
+          promo: _damoaPromo(width),
+          sidePadding: padding,
+          loading: _benefitLoading,
+          onRetry: _retryBenefitHub,
+        ),
+        // 하단 바와 겹치지 않도록
+        const SliverToBoxAdapter(child: SizedBox(height: 140)),
+      ],
     );
   }
 
@@ -851,7 +957,9 @@ class _HomeContentState extends State<HomeContent> {
   }
 
   Future<void> _openAffiliateRestaurantDetail(
-      AffiliateRestaurantSummary restaurant) async {
+      AffiliateRestaurantSummary restaurant,
+      {String source = 'home',
+      String? benefitId}) async {
     // Prevent multiple rapid clicks
     if (_isOpeningAffiliateDetail) return;
 
@@ -873,7 +981,8 @@ class _HomeContentState extends State<HomeContent> {
             restaurant: restaurant,
             coupons: _couponsForAffiliate(restaurant.id),
             requiresLogin: _affiliateRequiresLogin,
-            source: 'home',
+            source: source,
+            benefitId: benefitId,
             isFavorite: _isFavoriteRestaurant(restaurant.id),
             onFavoriteChanged: (isFavorite) {
               _setFavoriteRestaurant(restaurant.id, isFavorite);
@@ -1239,6 +1348,7 @@ class _HomeContentState extends State<HomeContent> {
       _loadTrends(),
       _loadFeaturedCampaign(),
       if (_benefitTab) _loadAffiliateRestaurants(),
+      if (_benefitTab) _loadBenefitPartners(),
       if (_benefitTab) _loadBenefitHub(),
     ]);
     if (!_suppressWelcomeCoupon) {
@@ -1855,16 +1965,23 @@ class _HomeContentState extends State<HomeContent> {
 
   // ===== 미션 배너 =====
   // 미션은 환영 미션 하나뿐. 끝나면 친구 초대 배너가 자리를 이어받는다.
-  Widget _buildMissionBanner() {
+  /// 진행 중인 환영 미션. 3일이 지나 닫혔거나 리워드를 이미 수령했으면 null — 친구 초대로 넘긴다.
+  WelcomeMissions? get _welcomeMission {
     final track = _missionTrack;
-    if (track == null) return const SizedBox.shrink();
+    final welcome = track?.welcome;
+    return track?.stage == MissionStage.welcome &&
+            welcome != null &&
+            !welcome.rewardClaimed &&
+            !welcome.isClosedAt(DateTime.now().add(_missionServerOffset))
+        ? welcome
+        : null;
+  }
 
-    final welcome = track.welcome;
-    // 3일이 지나 닫혔거나 리워드를 이미 수령한 환영 미션은 배너에서도 친구 초대로 넘긴다.
-    if (track.stage == MissionStage.welcome &&
-        welcome != null &&
-        !welcome.rewardClaimed &&
-        !welcome.isClosedAt(DateTime.now().add(_missionServerOffset))) {
+  Widget _buildMissionBanner() {
+    if (_missionTrack == null) return const SizedBox.shrink();
+
+    final welcome = _welcomeMission;
+    if (welcome != null) {
       return WelcomeMissionBanner(
         welcome: welcome,
         serverOffset: _missionServerOffset,
@@ -1938,7 +2055,9 @@ class _HomeContentState extends State<HomeContent> {
         backgroundColor: Colors.white,
         strokeWidth: 2,
         onRefresh: _refreshFoodsAndRestaurants,
-        child: SingleChildScrollView(
+        child: _benefitTab
+            ? _buildDamoaBody(padding, screenWidth - padding * 2)
+            : SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           child: Padding(
             padding: EdgeInsets.fromLTRB(
@@ -1950,33 +2069,11 @@ class _HomeContentState extends State<HomeContent> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 다모아: 학사력 띠(허브 academic 의 내 학교 첫 줄)는 배너보다 위. 없으면 숨는다.
-                if (_benefitTab)
-                  if (_benefitFeed.academicBand(_benefitCampus, DateTime.now())
-                      case final band?)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: DamoaAcademicBand(
-                        event: band,
-                        now: DateTime.now(),
-                        // 눌러서 남은 학사 일정을 본다.
-                        onTap: switch (_benefitFeed.academicFor(
-                            _benefitCampus, DateTime.now())) {
-                          final cal? => () => AcademicCalendarSheet.show(
-                              context,
-                              AcademicCalendarSheet(
-                                  calendar: cal, now: DateTime.now())),
-                          null => null,
-                        },
-                      ),
-                    ),
                 // 블록 순서는 원격 설정 home_block_order 로 바꾼다 (기본: 프로모 → 미션 →
                 // 기획전 → 식당 → 가로배너). 각 블록의 노출 조건은 그대로다.
                 for (final block in RemoteText.resolveBlockOrder(
                     RemoteText.string('home_block_order')))
                   _buildHomeBlock(block, screenWidth - padding * 2),
-                // 혜택 탭: 배너 아래에 혜택 모음.
-                if (_benefitTab) _buildBenefitSections(),
               ],
             ),
           ),
