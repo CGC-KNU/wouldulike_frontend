@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../account/withdrawal_screen.dart';
 import '../config/screen_ids.dart';
 import '../onboarding/onboarding_style.dart';
 import '../partner/partner_design.dart';
@@ -182,9 +183,58 @@ Future<void> confirmConsentLogout(BuildContext context) async {
   navigator.pushNamedAndRemoveUntil('/login', (_) => false);
 }
 
+/// 동의하지 않는 사람이 고를 두 길 — 로그아웃 · 회원 탈퇴.
+/// 이 화면을 넘어가야 MY 에 갈 수 있으므로, 약관(3조 · 18조)대로 언제든 탈퇴할 수 있게 여기에도 둔다.
+class _ConsentExits extends StatelessWidget {
+  const _ConsentExits(
+      {required this.controller,
+      required this.color,
+      this.ownerStoreNames = const []});
+
+  final ConsentController controller;
+  final Color color;
+  final List<String> ownerStoreNames;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextButton.styleFrom(
+        foregroundColor: color, minimumSize: const Size(96, 44));
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 8,
+        children: [
+          TextButton(
+            onPressed:
+                controller.busy ? null : () => confirmConsentLogout(context),
+            style: style,
+            child: const Text('로그아웃'),
+          ),
+          TextButton(
+            onPressed: controller.busy
+                ? null
+                : () => Navigator.of(context, rootNavigator: true).push(
+                      MaterialPageRoute<void>(
+                        settings:
+                            const RouteSettings(name: ScreenIds.myWithdrawal),
+                        builder: (_) =>
+                            WithdrawalScreen(ownerStoreNames: ownerStoreNames),
+                      ),
+                    ),
+            style: style,
+            child: const Text('회원 탈퇴'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// 기존 회원 안내 창. 필수 두 항목에 동의해야 닫힌다.
 /// 동의해서 닫히면 true, 딥링크가 걷어 냈으면 null — 그때는 다음에 다시 띄운다.
-Future<bool?> showConsentNotice(BuildContext context, ConsentState state) {
+Future<bool?> showConsentNotice(BuildContext context, ConsentState state,
+    {List<String> storeNames = const []}) {
   AnalyticsLogger.logScreen(ScreenIds.sheetConsent);
   return showModalBottomSheet<bool>(
     context: context,
@@ -195,13 +245,14 @@ Future<bool?> showConsentNotice(BuildContext context, ConsentState state) {
     backgroundColor: Colors.white,
     shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-    builder: (_) => _ConsentNotice(state),
+    builder: (_) => _ConsentNotice(state, storeNames),
   );
 }
 
 class _ConsentNotice extends StatefulWidget {
-  const _ConsentNotice(this.state);
+  const _ConsentNotice(this.state, this.storeNames);
   final ConsentState state;
+  final List<String> storeNames;
 
   @override
   State<_ConsentNotice> createState() => _ConsentNoticeState();
@@ -283,13 +334,10 @@ class _ConsentNoticeState extends State<_ConsentNotice> {
                       blockedReason: '필수 두 항목에 동의하면 계속할 수 있어요.',
                       onSubmit: _submit,
                     ),
-                    TextButton(
-                      onPressed:
-                          _c.busy ? null : () => confirmConsentLogout(context),
-                      style: TextButton.styleFrom(
-                          foregroundColor: consentSub,
-                          minimumSize: const Size.fromHeight(44)),
-                      child: const Text('로그아웃'),
+                    _ConsentExits(
+                      controller: _c,
+                      color: consentSub,
+                      ownerStoreNames: widget.storeNames,
                     ),
                   ],
                 ),
@@ -352,9 +400,15 @@ class OwnerConsentForm extends StatelessWidget {
 /// 로그인 과정을 다시 거치지 않으므로 여기서 받는다.
 class OwnerConsentScreen extends StatefulWidget {
   const OwnerConsentScreen(
-      {super.key, required this.state, required this.onDone});
+      {super.key,
+      required this.state,
+      required this.onDone,
+      this.storeNames = const []});
 
   final ConsentState state;
+
+  /// 탈퇴를 고르면 이 매장들의 파트너 권한이 사라진다고 알린다.
+  final List<String> storeNames;
   final VoidCallback onDone;
 
   @override
@@ -421,14 +475,10 @@ class _OwnerConsentScreenState extends State<OwnerConsentScreen> {
                 child: OwnerConsentForm(controller: _c, onSubmit: _submit),
               ),
               const SizedBox(height: 4),
-              TextButton(
-                onPressed: () {
-                  if (!_c.busy) confirmConsentLogout(context);
-                },
-                style: TextButton.styleFrom(
-                    foregroundColor: PartnerDesign.navy,
-                    minimumSize: const Size.fromHeight(44)),
-                child: const Text('로그아웃'),
+              _ConsentExits(
+                controller: _c,
+                color: PartnerDesign.navy,
+                ownerStoreNames: widget.storeNames,
               ),
             ],
           ),

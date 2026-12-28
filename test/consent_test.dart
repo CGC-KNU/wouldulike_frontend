@@ -5,6 +5,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:new1/account/withdrawal_done_screen.dart';
+import 'package:new1/account/withdrawal_screen.dart';
 import 'package:new1/consent/consent_form.dart';
 import 'package:new1/consent/consent_screens.dart';
 import 'package:new1/consent/consent_service.dart';
@@ -225,6 +227,39 @@ void main() {
       await closeMain(tester);
     });
 
+    testWidgets('동의하지 않아도 탈퇴할 수 있고, 그만두면 안내 창으로 돌아온다', (tester) async {
+      FakeBackend.routes['DELETE /api/users/me/'] =
+          (_) => {'detail': 'ok', 'unlinked': {'kakao': 'ok'}};
+      await openMain(tester);
+      if (shots) await captureScreen(tester, 'consent_notice_exits');
+      await tester.tap(find.text('회원 탈퇴'));
+      await letItLoad(tester);
+      expect(find.byType(WithdrawalScreen), findsOneWidget);
+      await tester.tap(find.text('더 써 볼게요'));
+      await letItLoad(tester);
+      expect(find.byType(WithdrawalScreen), findsNothing);
+      expect(find.text('동의하고 계속하기'), findsOneWidget);
+
+      await tester.tap(find.text('회원 탈퇴'));
+      await letItLoad(tester);
+      final agree = find.text('위 내용을 확인했고, 탈퇴에 동의해요');
+      await tester.scrollUntilVisible(agree, 200,
+          scrollable: find
+              .descendant(
+                  of: find.byType(WithdrawalScreen),
+                  matching: find.byType(Scrollable))
+              .first);
+      await tester.tap(agree);
+      await tester.pump();
+      await tester.tap(find.text('탈퇴하기'));
+      await letItLoad(tester, total: const Duration(seconds: 6));
+      expect(find.byType(WithdrawalDoneScreen), findsOneWidget);
+      expect(find.text('동의하고 계속하기'), findsNothing);
+      expect(await token(), isNull);
+      expect(posts, isEmpty);
+      await closeMain(tester);
+    });
+
     testWidgets('이미 동의했거나 서버가 응답하지 않으면 뜨지 않는다', (tester) async {
       FakeBackend.routes['GET $_path'] = (_) => consentJson(needs: false);
       await openMain(tester);
@@ -337,6 +372,19 @@ void main() {
       await letItLoad(tester);
       expect(find.byType(MapHomeScreen), findsOneWidget);
       expect(find.text('동의하고 계속하기'), findsNothing);
+      await closeMain(tester);
+    });
+
+    testWidgets('동의하지 않는 사장님도 탈퇴 화면으로 가고 매장 권한 안내를 본다', (tester) async {
+      await openMain(tester, owner: true);
+      await tester.ensureVisible(find.text('회원 탈퇴'));
+      await tester.tap(find.text('회원 탈퇴'));
+      await letItLoad(tester);
+      expect(
+          tester
+              .widget<WithdrawalScreen>(find.byType(WithdrawalScreen))
+              .ownerStoreNames,
+          ['매장 A']);
       await closeMain(tester);
     });
 

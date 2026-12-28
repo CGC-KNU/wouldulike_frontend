@@ -252,7 +252,8 @@ class _MainAppScreenState extends State<MainAppScreen>
           ModalRoute.of(context)?.isCurrent != true) {
         return false;
       }
-      await showConsentNotice(context, state);
+      await showConsentNotice(context, state,
+          storeNames: [for (final s in _partnerAccess.stores) s.name]);
       return true;
     } finally {
       _consentNoticeRunning = false;
@@ -513,7 +514,11 @@ class _MainAppScreenState extends State<MainAppScreen>
     if (_initializingMode) {
       final consent = _ownerConsent;
       if (consent != null) {
-        return OwnerConsentScreen(state: consent, onDone: _finishOwnerConsent);
+        return OwnerConsentScreen(
+          state: consent,
+          onDone: _finishOwnerConsent,
+          storeNames: [for (final s in _partnerAccess.stores) s.name],
+        );
       }
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
