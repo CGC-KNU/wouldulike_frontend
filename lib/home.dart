@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:new1/coupon/visit_feedback_sheet.dart';
 import 'package:new1/widgets/wouldulike_wordmark.dart';
@@ -32,6 +31,8 @@ import 'services/coupon_service.dart';
 import 'services/favorites_service.dart';
 import 'services/api_client.dart';
 import 'services/mission_service.dart';
+import 'popup/home_popups.dart';
+import 'utils/url_launcher_util.dart';
 import 'services/popup_service.dart';
 import 'services/promotion_service.dart';
 import 'services/trend_service.dart';
@@ -51,36 +52,6 @@ bool _isValidHttpImageUrl(String? value) {
   return hasHttpScheme && uri.host.isNotEmpty;
 }
 
-// URL 열기 도구
-class UrlLauncherUtil {
-  static Future<void> launchURL(String urlString) async {
-    final Uri url = Uri.parse(urlString);
-    if (DeepLinkService.instance.tryHandle(url)) return;
-
-    try {
-      if (await canLaunchUrl(url)) {
-        final bool launched = await launchUrl(
-          url,
-          mode: LaunchMode.platformDefault,
-          webViewConfiguration: const WebViewConfiguration(
-            enableJavaScript: true,
-            enableDomStorage: true,
-          ),
-        );
-
-        if (!launched) {
-          throw 'URL 실행 실패: $urlString';
-        }
-      } else {
-        throw 'URL 실행 불가: $urlString';
-      }
-    } catch (e) {
-      print('URL 실행 중 에러: $e');
-      rethrow;
-    }
-  }
-}
-
 /// 하단 '이벤트' 탭. 예전 홈에서 로고·쿠폰 버튼·「현재 진행 중인 우주라이크 혜택」(식당 카드)을
 /// 뺐다 — 식당과 쿠폰함은 가운데 지도 홈이 맡는다. 프로모·미션·기획전·가로배너는 그대로다.
 class HomeContent extends StatefulWidget {
@@ -94,8 +65,6 @@ class HomeContent extends StatefulWidget {
 class _HomeContentState extends State<HomeContent> {
   static const String _kWelcomeCouponDismissedKey =
       'welcome_coupon_dialog_dismissed';
-  static const String _kPopupDismissedPrefix = 'home_popup_dismissed';
-  static const String _kNoticeClosedPrefix = 'home_notice_closed';
   static const String _kInviteBannerDismissedKey = 'invite_banner_dismissed';
   static const String _kFavoriteRestaurantIdsKey =
       'affiliate_favorite_restaurant_ids';
@@ -291,125 +260,19 @@ class _HomeContentState extends State<HomeContent> {
       final popups = await PopupService.fetchVisiblePopups(campus: campus);
       if (!mounted || popups.isEmpty) return;
       final candidates = popups
-          .where((item) => !_isPopupDismissedToday(item.id))
-          .where((item) =>
-              !(prefs.getBool('$_kNoticeClosedPrefix:${item.id}') ?? false))
+          .where((item) => !HomePopups.isHidden(prefs, item))
           .toList(growable: false);
       if (!mounted || candidates.isEmpty) return;
-      final preloadedImages = await _preloadPopupImages(candidates);
+      final images = await HomePopups.loadImages(candidates);
       if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-      await _showHomePopupDialog(candidates, preloadedImages);
+      _popupDialogVisible = true;
+      try {
+        await HomePopups.show(context, candidates, images, prefs: prefs);
+      } finally {
+        _popupDialogVisible = false;
+      }
     } catch (_) {
       // Ignore popup failures; main content should remain unaffected.
-    }
-  }
-
-  Future<Map<int, Uint8List?>> _preloadPopupImages(
-    List<HomePopupItem> popups,
-  ) async {
-    final Map<int, Uint8List?> results = <int, Uint8List?>{};
-    await Future.wait(
-      popups.map((popup) async {
-        results[popup.id] = await _fetchPopupImageBytes(popup.imageUrl);
-      }),
-    );
-    return results;
-  }
-
-  Future<Uint8List?> _fetchPopupImageBytes(String imageUrl) async {
-    final uri = Uri.tryParse(imageUrl);
-    if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https')) {
-      return null;
-    }
-    try {
-      final response = await http.get(uri);
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        return response.bodyBytes;
-      }
-      return null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  bool _isPopupDismissedToday(int popupId) {
-    final now = DateTime.now();
-    final today =
-        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-    final key = '$_kPopupDismissedPrefix:$popupId:$today';
-    return prefs.getBool(key) ?? false;
-  }
-
-  Future<void> _markPopupDismissedToday(int popupId) async {
-    final now = DateTime.now();
-    final today =
-        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-    final key = '$_kPopupDismissedPrefix:$popupId:$today';
-    await prefs.setBool(key, true);
-  }
-
-  Future<void> _showHomePopupDialog(
-    List<HomePopupItem> popups,
-    Map<int, Uint8List?> preloadedImages,
-  ) async {
-    if (!mounted || _popupDialogVisible) return;
-    _popupDialogVisible = true;
-    // 여러 장이면 넘겨서 본 것만 기록한다 (첫 장은 항상 보인다).
-    final viewed = <HomePopupItem>{popups.first};
-    await showGeneralDialog<void>(
-      context: context,
-      barrierLabel: 'popup',
-      barrierDismissible: false,
-      barrierColor: Colors.black.withOpacity(0.62),
-      transitionDuration: const Duration(milliseconds: 200),
-      pageBuilder: (dialogContext, animation, secondaryAnimation) {
-        return Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 28),
-            child: Material(
-              color: Colors.transparent,
-              child: _HomePopupCarouselDialog(
-                popups: popups,
-                preloadedImages: preloadedImages,
-                onViewed: viewed.add,
-                onTapPopup: (popup) async {
-                  if (dialogContext.mounted) {
-                    Navigator.of(dialogContext).pop();
-                  }
-                  if (popup.hasLink) await _launchURL(popup.instagramUrl);
-                },
-                onDismissToday: (popup) async {
-                  await _markPopupDismissedToday(popup.id);
-                  if (dialogContext.mounted) {
-                    Navigator.of(dialogContext).pop();
-                  }
-                },
-                onClose: () {
-                  if (dialogContext.mounted) {
-                    Navigator.of(dialogContext).pop();
-                  }
-                },
-              ),
-            ),
-          ),
-        );
-      },
-      transitionBuilder: (context, animation, secondaryAnimation, child) {
-        final curve =
-            CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
-        return FadeTransition(
-          opacity: curve,
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.95, end: 1.0).animate(curve),
-            child: child,
-          ),
-        );
-      },
-    );
-    _popupDialogVisible = false;
-    // 닫기·눌러서 이동·뒤로 가기 모두 여기로 온다. 약관 안내는 다시 띄우지 않는다.
-    for (final popup in viewed.where((item) => item.isPolicyNotice)) {
-      await prefs.setBool('$_kNoticeClosedPrefix:${popup.id}', true);
     }
   }
 
@@ -2539,201 +2402,6 @@ class _FoodHeader extends StatelessWidget {
           style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
         ),
       ],
-    );
-  }
-}
-
-class _HomePopupCarouselDialog extends StatefulWidget {
-  const _HomePopupCarouselDialog({
-    required this.popups,
-    required this.preloadedImages,
-    required this.onViewed,
-    required this.onTapPopup,
-    required this.onDismissToday,
-    required this.onClose,
-  });
-
-  final List<HomePopupItem> popups;
-  final Map<int, Uint8List?> preloadedImages;
-  final void Function(HomePopupItem popup) onViewed;
-  final Future<void> Function(HomePopupItem popup) onTapPopup;
-  final Future<void> Function(HomePopupItem popup) onDismissToday;
-  final VoidCallback onClose;
-
-  @override
-  State<_HomePopupCarouselDialog> createState() =>
-      _HomePopupCarouselDialogState();
-}
-
-class _HomePopupCarouselDialogState extends State<_HomePopupCarouselDialog> {
-  late final PageController _controller;
-  Timer? _autoSlideTimer;
-  int _currentIndex = 0;
-  static const Duration _autoSlideDuration = Duration(seconds: 3);
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = PageController();
-    _startAutoSlide();
-  }
-
-  @override
-  void dispose() {
-    _stopAutoSlide();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _startAutoSlide() {
-    _autoSlideTimer?.cancel();
-    if (widget.popups.length <= 1) return;
-
-    _autoSlideTimer = Timer.periodic(_autoSlideDuration, (timer) {
-      if (!mounted || !_controller.hasClients) {
-        timer.cancel();
-        return;
-      }
-
-      final itemCount = widget.popups.length;
-      if (itemCount <= 1) return;
-
-      final nextPage = (_currentIndex + 1) % itemCount;
-      _controller.animateToPage(
-        nextPage,
-        duration: const Duration(milliseconds: 400),
-        curve: Curves.easeInOut,
-      );
-    });
-  }
-
-  void _stopAutoSlide() {
-    _autoSlideTimer?.cancel();
-    _autoSlideTimer = null;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final currentPopup = widget.popups[_currentIndex];
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: SizedBox(
-            width: 310,
-            child: AspectRatio(
-              // 에셋 규격 1080×1250 px (1 : 1.157) 기준
-              aspectRatio: 1 / 1.157,
-              child: PageView.builder(
-                controller: _controller,
-                itemCount: widget.popups.length,
-                physics: widget.popups.length > 1
-                    ? const PageScrollPhysics()
-                    : const NeverScrollableScrollPhysics(),
-                onPageChanged: (index) {
-                  if (_currentIndex != index) {
-                    widget.onViewed(widget.popups[index]);
-                    setState(() {
-                      _currentIndex = index;
-                    });
-                    _startAutoSlide();
-                  }
-                },
-                itemBuilder: (context, index) {
-                  final popup = widget.popups[index];
-                  return GestureDetector(
-                    onTap: () => widget.onTapPopup(popup),
-                    child: Container(
-                      color: const Color(0xFF111827),
-                      child: _PopupImageView(
-                        imageBytes: widget.preloadedImages[popup.id],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-        ),
-        if (widget.popups.length > 1) ...[
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(widget.popups.length, (index) {
-              final active = index == _currentIndex;
-              return AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                width: active ? 10 : 6,
-                height: 6,
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                decoration: BoxDecoration(
-                  color: active ? Colors.white : Colors.white38,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-              );
-            }),
-          ),
-        ],
-        const SizedBox(height: 10),
-        SizedBox(
-          width: 310,
-          child: Row(
-            children: [
-              Expanded(
-                child: TextButton(
-                  onPressed: () => widget.onDismissToday(currentPopup),
-                  style: TextButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                  child: Text(
-                    currentPopup.isPolicyNotice ? '다시 보지 않기' : '오늘 그만 보기',
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ),
-              Container(width: 1, height: 18, color: Colors.white38),
-              Expanded(
-                child: TextButton(
-                  onPressed: widget.onClose,
-                  style: TextButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                  child: const Text(
-                    '닫기',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _PopupImageView extends StatelessWidget {
-  const _PopupImageView({required this.imageBytes});
-
-  final Uint8List? imageBytes;
-
-  @override
-  Widget build(BuildContext context) {
-    if (imageBytes == null || imageBytes!.isEmpty) {
-      return const Center(
-        child: Icon(
-          Icons.broken_image_outlined,
-          color: Colors.white70,
-        ),
-      );
-    }
-    return Image.memory(
-      imageBytes!,
-      fit: BoxFit.cover,
-      gaplessPlayback: true,
     );
   }
 }
