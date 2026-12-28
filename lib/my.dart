@@ -12,6 +12,9 @@ import 'package:new1/config/analytics_events.dart';
 import 'package:new1/utils/analytics_logger.dart';
 import 'package:new1/profile_setup_screen.dart';
 import 'package:new1/favorite_restaurants_screen.dart';
+import 'package:new1/benefit_hub/benefit_hub_source.dart';
+import 'package:new1/benefit_hub/benefit_saves.dart';
+import 'package:new1/benefit_hub/saved_benefits_screen.dart';
 
 import 'account/withdrawal_screen.dart';
 import 'consent/consent_settings.dart';
@@ -930,6 +933,32 @@ class _MyScreenState extends State<MyScreen> {
             onTap: _openFavoriteRestaurants,
             indent: _kItemIndent,
           ),
+          // 다모아에서 하트로 찜한 혜택(목업 다모아_찜_1227). 다모아가 켜졌을 때만.
+          if (BenefitTab.enabled)
+            ListenableBuilder(
+              listenable: BenefitSaves.instance..ensureLoaded(),
+              builder: (context, _) {
+                final soon = SavedSections.of(
+                        BenefitSaves.instance.items, DateTime.now())
+                    .soon
+                    .length;
+                return _buildMenuRow(
+                  leading: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('찜한 혜택', style: _kItemTitleStyle),
+                      if (soon > 0)
+                        Text('3일 안에 끝나는 혜택 $soon개',
+                            style: const TextStyle(
+                                fontSize: 12, color: Color(0xFF6B7280))),
+                    ],
+                  ),
+                  trailing: _buildChevron(),
+                  onTap: () => SavedBenefitsScreen.open(context),
+                  indent: _kItemIndent,
+                );
+              },
+            ),
           _buildSectionHeader('친구 초대'),
           _buildMenuRow(
             leading: const Text('카카오톡 친구 초대하기', style: _kItemTitleStyle),

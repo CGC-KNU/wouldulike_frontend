@@ -210,6 +210,9 @@ Future<void> main() async {
   // 카카오 로그인 플래그와 무관하게 JWT 존재 여부로 로그인 상태를 판단합니다.
   final jwt = prefs.getString('jwt_access_token');
   final loggedIn = jwt != null && jwt.isNotEmpty;
+  AppConfigService.restore(prefs);
+  // 로그인한 사람은 스플래시가 받는다. 로그인 전 화면은 스플래시를 거치지 않아 여기서 받아 둔다.
+  if (!loggedIn) unawaited(AppConfigService.loadApp());
   runApp(MyApp(isLoggedIn: loggedIn));
 }
 

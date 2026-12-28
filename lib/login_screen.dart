@@ -14,6 +14,8 @@ import 'onboarding/onboarding_style.dart';
 import 'services/auth_service.dart';
 import 'services/coupon_service.dart';
 import 'partner/owner_login_entry.dart';
+import 'benefit_hub/benefit_hub_source.dart';
+import 'benefit_hub/guest_main_screen.dart';
 import 'utils/analytics_logger.dart';
 import 'errors/app_error.dart';
 import 'errors/error_views.dart';
@@ -82,6 +84,28 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
     _isDialogOpen = false;
+  }
+
+  /// 「지금은 괜찮아요」. 예전엔 '/main'(스플래시)로 갔다가 토큰이 없어 다시 로그인 화면이 떠
+  /// 막다른 길이었다. 혜택 탭 빌드에서는 로그인 전 둘러보기(혜택 탭만)로 들어간다.
+  void _skipLogin() {
+    if (!BenefitTab.enabled) {
+      Navigator.pushReplacementNamed(context, '/main');
+      return;
+    }
+    final args = ModalRoute.of(context)?.settings.arguments;
+    final redirect = args is Map ? args['redirect'] : null;
+    if (redirect is String &&
+        redirect.startsWith(GuestMainScreen.entryPrefix) &&
+        Navigator.of(context).canPop()) {
+      // 둘러보기에서 로그인하러 왔다가 돌아가는 길.
+      Navigator.of(context).pop();
+      return;
+    }
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const GuestMainScreen()),
+      (route) => false,
+    );
   }
 
   /// 로그인 게이트 이벤트. 첫 쿠폰 구간에서 넘어온 경우 조인 키를 함께 실어
@@ -197,10 +221,15 @@ class _LoginScreenState extends State<LoginScreen> {
     final hasApple = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
     // 시트는 화면 높이의 34.4% 지만 버튼이 다 들어갈 높이보다 작아지지 않게 한다.
     // (아이폰 듀오 바깥 화면 · 플립 바깥 화면처럼 키가 작으면 34.4% 로는 버튼이 잘린다.)
-    // 그래버 14 + 위 여백 24 + 카카오 54 + (간격 + Apple 54) + 아래 여백 24
+    // 그래버 14 + 위 여백 24 + 카카오 54 + (간격 + Apple 54) + (다모아: 간격 + 「지금은 괜찮아요」 48) + 아래 여백 24
     final r = screenHeight / 844;
     final sheetContentHeight =
-        14 + 24 + 54 + (hasApple ? 12 * r + 54 : 0) + 24;
+        14 +
+            24 +
+            54 +
+            (hasApple ? 12 * r + 54 : 0) +
+            (BenefitTab.enabled ? 17 * r + 48 : 0) +
+            24;
     final sheetHeight = math.max(screenHeight * 0.344, sheetContentHeight);
     // 로고 칸은 원래처럼 시트 위로 4.4% 겹친다(시트가 커지면 그만큼 줄어든다).
     final logoBottom =
@@ -360,8 +389,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 borderRadius: BorderRadius.circular(2),
                               ),
                             ),
-                            // 「지금은 괜찮아요」는 로그인 없이 둘러보기가 나올 때까지 뺐다(2.7.1) —
-                            // 눌러도 다시 로그인 화면이 나왔다. 남은 버튼은 시트 가운데에 둔다.
+                            // 버튼 묶음은 시트 가운데에 둔다.
                             const Spacer(),
 
                             // 2. 버튼의 높이
@@ -423,6 +451,32 @@ class _LoginScreenState extends State<LoginScreen> {
                                 onPressed: () => _login(SocialProvider.apple),
                                 height: 54,
                                 borderRadius: BorderRadius.circular(14),
+                              ),
+                            ],
+                            // 다모아가 켜졌을 때만 — 로그인 없이 둘러보기로 간다. 꺼져 있으면 갈 곳이 없어 숨긴다(2.7.1).
+                            if (BenefitTab.enabled) ...[
+                              SizedBox(height: 17 * (screenHeight / 844)),
+                              GestureDetector(
+                                // 텍스트 line-height 때문에 글자가 박스 밖으로 밀려
+                                // 탭 영역과 어긋나던 문제 수정. 터치 영역 44pt 이상 확보.
+                                behavior: HitTestBehavior.opaque,
+                                onTap: _skipLogin,
+                                child: Container(
+                                  width: 168,
+                                  height: 48,
+                                  alignment: Alignment.center,
+                                  child: const Text(
+                                    '지금은 괜찮아요',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: OnboardingStyle.muted,
+                                      fontSize: 16,
+                                      fontFamily: 'Pretendard',
+                                      fontWeight: FontWeight.w400,
+                                      letterSpacing: -0.50,
+                                    ),
+                                  ),
+                                ),
                               ),
                             ],
                             const Spacer(),
