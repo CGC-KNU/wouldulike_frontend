@@ -156,7 +156,7 @@ class _HomeContentState extends State<HomeContent> {
   int _featuredBannerIndex = 0;
   final PageController _featuredBannerController = PageController();
 
-  // ===== 다모아(원격 설정 benefit_tab_enabled 가 켜졌을 때만) =====
+  // ===== 다모아(허브에서 「앱에 보이기」를 켰을 때만) =====
   // 학사 일정 · 미션 띠 → 추천 → 우리 매장 → 내 단과대 → 기획전 · 배너 → 카테고리(목업 다모아_최종_1224).
   final bool _benefitTab = BenefitTab.enabled;
   BenefitHubFeed _benefitFeed = BenefitHubFeed.empty;

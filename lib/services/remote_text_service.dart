@@ -25,8 +25,6 @@ class RemoteText {
     'banner_autoplay_seconds': 5,
     // 홈 블록 순서 (쉼표로 구분). promo · mission · featured · restaurants · banner
     'home_block_order': 'promo,mission,featured,restaurants,banner',
-    // 왼쪽 탭을 「다모아」로 (끄면 다음 실행부터 예전 이벤트 탭)
-    'benefit_tab_enabled': false,
   };
 
   /// 홈 블록 기본 순서. 원격 값에 빠졌거나 모르는 이름이 섞여도 블록이 사라지지 않게

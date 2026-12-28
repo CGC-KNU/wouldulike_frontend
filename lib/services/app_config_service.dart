@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_client.dart';
 import 'master_content.dart';
@@ -30,10 +31,29 @@ class AppConfigService {
 
   static bool get isLoaded => _loaded;
 
+  static const String _damoaKey = 'feature_damoa';
+  static bool _damoa = false;
+
+  /// 허브 「다모아」 화면의 「앱에 보이기」 스위치. 기본은 꺼짐.
+  /// 못 받으면(오프라인 · 서버 오류) 마지막으로 받은 값을 쓴다.
+  static bool get damoaEnabled => _damoa;
+
+  /// 앱 시작 때 지난번에 받은 값을 되살린다.
+  static void restore(SharedPreferences prefs) =>
+      _damoa = prefs.getBool(_damoaKey) ?? false;
+
+  static Future<void> applyFeatures(Map<String, dynamic> app) async {
+    final on = _map(app['features'])['damoa'];
+    if (on is! bool) return;
+    _damoa = on;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_damoaKey, on);
+  }
+
   static Future<void> prefetch() async {
     await Future.wait([
       _loadPolicy(),
-      _loadApp(),
+      loadApp(),
       _loadServerTime(),
       MasterContent.prefetch(),
     ]);
@@ -55,7 +75,7 @@ class AppConfigService {
     }
   }
 
-  static Future<void> _loadApp() async {
+  static Future<void> loadApp() async {
     try {
       final response = await ApiClient.get(
         '/api/config/app/',
@@ -64,6 +84,7 @@ class AppConfigService {
       final decoded = jsonDecode(utf8.decode(response.bodyBytes));
       if (decoded is Map<String, dynamic>) {
         _app = decoded;
+        await applyFeatures(decoded);
       }
     } catch (e) {
       debugPrint('[AppConfig] app fetch failed: $e');

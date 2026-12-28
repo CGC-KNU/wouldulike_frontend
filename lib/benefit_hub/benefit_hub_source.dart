@@ -4,21 +4,21 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../services/remote_text_service.dart';
+import '../services/app_config_service.dart';
 import '../utils/jwt_helper.dart';
 import 'benefit_hub_api_source.dart';
 import 'hub_benefit.dart';
 
-/// 왼쪽 탭을 「다모아」로 켤지. 원격 설정 `benefit_tab_enabled`(기본 꺼짐) — 문제가 생기면 앱 업데이트 없이 끈다.
+/// 왼쪽 탭을 「다모아」로 켤지. 허브 「다모아」 화면의 「앱에 보이기」(기본 꺼짐)로 앱 업데이트 없이 켜고 끈다.
 /// 개발 중에는 `--dart-define=BENEFIT_TAB=true` 로 늘 켠다.
 ///
 /// 앱이 켜져 있는 동안에는 처음 읽은 값을 그대로 쓴다 — 도중에 바뀌면 탭 · MY · 로그인 화면이 서로 어긋난다.
-/// 그래서 원격에서 바꾼 값은 **받은 다음 실행부터** 보인다.
+/// 그래서 허브에서 바꾼 값은 **앱을 다시 열 때** 보인다.
 abstract final class BenefitTab {
   static const bool _forced = bool.fromEnvironment('BENEFIT_TAB');
 
   static bool get enabled => debugEnabled ?? _latched;
-  static final bool _latched = _forced || RemoteText.boolValue('benefit_tab_enabled');
+  static final bool _latched = _forced || AppConfigService.damoaEnabled;
 
   @visibleForTesting
   static bool? debugEnabled;
