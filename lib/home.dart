@@ -95,6 +95,7 @@ class _HomeContentState extends State<HomeContent> {
   static const String _kWelcomeCouponDismissedKey =
       'welcome_coupon_dialog_dismissed';
   static const String _kPopupDismissedPrefix = 'home_popup_dismissed';
+  static const String _kNoticeClosedPrefix = 'home_notice_closed';
   static const String _kInviteBannerDismissedKey = 'invite_banner_dismissed';
   static const String _kFavoriteRestaurantIdsKey =
       'affiliate_favorite_restaurant_ids';
@@ -291,6 +292,8 @@ class _HomeContentState extends State<HomeContent> {
       if (!mounted || popups.isEmpty) return;
       final candidates = popups
           .where((item) => !_isPopupDismissedToday(item.id))
+          .where((item) =>
+              !(prefs.getBool('$_kNoticeClosedPrefix:${item.id}') ?? false))
           .toList(growable: false);
       if (!mounted || candidates.isEmpty) return;
       final preloadedImages = await _preloadPopupImages(candidates);
@@ -351,6 +354,8 @@ class _HomeContentState extends State<HomeContent> {
   ) async {
     if (!mounted || _popupDialogVisible) return;
     _popupDialogVisible = true;
+    // 여러 장이면 넘겨서 본 것만 기록한다 (첫 장은 항상 보인다).
+    final viewed = <HomePopupItem>{popups.first};
     await showGeneralDialog<void>(
       context: context,
       barrierLabel: 'popup',
@@ -366,6 +371,7 @@ class _HomeContentState extends State<HomeContent> {
               child: _HomePopupCarouselDialog(
                 popups: popups,
                 preloadedImages: preloadedImages,
+                onViewed: viewed.add,
                 onTapPopup: (popup) async {
                   if (dialogContext.mounted) {
                     Navigator.of(dialogContext).pop();
@@ -401,6 +407,10 @@ class _HomeContentState extends State<HomeContent> {
       },
     );
     _popupDialogVisible = false;
+    // 닫기·눌러서 이동·뒤로 가기 모두 여기로 온다. 약관 안내는 다시 띄우지 않는다.
+    for (final popup in viewed.where((item) => item.isPolicyNotice)) {
+      await prefs.setBool('$_kNoticeClosedPrefix:${popup.id}', true);
+    }
   }
 
   Future<void> _loadTrends() async {
@@ -2537,6 +2547,7 @@ class _HomePopupCarouselDialog extends StatefulWidget {
   const _HomePopupCarouselDialog({
     required this.popups,
     required this.preloadedImages,
+    required this.onViewed,
     required this.onTapPopup,
     required this.onDismissToday,
     required this.onClose,
@@ -2544,6 +2555,7 @@ class _HomePopupCarouselDialog extends StatefulWidget {
 
   final List<HomePopupItem> popups;
   final Map<int, Uint8List?> preloadedImages;
+  final void Function(HomePopupItem popup) onViewed;
   final Future<void> Function(HomePopupItem popup) onTapPopup;
   final Future<void> Function(HomePopupItem popup) onDismissToday;
   final VoidCallback onClose;
@@ -2621,6 +2633,7 @@ class _HomePopupCarouselDialogState extends State<_HomePopupCarouselDialog> {
                     : const NeverScrollableScrollPhysics(),
                 onPageChanged: (index) {
                   if (_currentIndex != index) {
+                    widget.onViewed(widget.popups[index]);
                     setState(() {
                       _currentIndex = index;
                     });
@@ -2674,9 +2687,9 @@ class _HomePopupCarouselDialogState extends State<_HomePopupCarouselDialog> {
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
-                  child: const Text(
-                    '오늘 그만 보기',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  child: Text(
+                    currentPopup.isPolicyNotice ? '다시 보지 않기' : '오늘 그만 보기',
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                   ),
                 ),
               ),
