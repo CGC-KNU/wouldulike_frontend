@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/remote_text_service.dart';
+import '../utils/jwt_helper.dart';
 import 'benefit_hub_api_source.dart';
 import 'hub_benefit.dart';
 
@@ -67,6 +68,26 @@ class SampleBenefitHubSource implements BenefitHubSource {
 abstract final class BenefitProfile {
   static const _collegePrefix = 'benefit_college_';
   static const _askedKey = 'benefit_college_asked';
+  static const _campusPrefix = 'benefit_last_campus_';
+
+  /// 지난번에 서버가 알려 준 내 학교. 연결이 안 되거나 느릴 때 프로필을 기다리지 않고
+  /// 저장해 둔 내 학교 목록을 바로 보이려고 둔다. 계정마다 따로(계정을 바꿔도 안 섞이게).
+  static Future<String?> lastCampus() async {
+    final prefs = await SharedPreferences.getInstance();
+    final id = _userId(prefs);
+    return id == null ? null : prefs.getString('$_campusPrefix$id');
+  }
+
+  static Future<void> setLastCampus(String campus) async {
+    final prefs = await SharedPreferences.getInstance();
+    final id = _userId(prefs);
+    if (id != null && campus.isNotEmpty) await prefs.setString('$_campusPrefix$id', campus);
+  }
+
+  static Object? _userId(SharedPreferences prefs) {
+    final token = prefs.getString('jwt_access_token');
+    return token == null ? null : JwtHelper.getUserId(token);
+  }
 
   static Future<String?> college(String campus) async {
     final prefs = await SharedPreferences.getInstance();

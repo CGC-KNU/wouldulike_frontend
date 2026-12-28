@@ -174,8 +174,11 @@ class _HomeContentState extends State<HomeContent> {
   Future<String?>? _userCampusFuture;
 
   Future<String?> _resolveUserCampus() {
-    return _userCampusFuture ??= UserService.fetchCurrentUserProfile()
-        .then((profile) => profile?['campus']?.toString());
+    return _userCampusFuture ??= UserService.fetchCurrentUserProfile().then((profile) {
+      // 못 받은 결과를 붙들고 있으면 앱을 껐다 켤 때까지 학교를 모른다 — 다음에 다시 묻게 비운다.
+      if (profile == null) _userCampusFuture = null;
+      return profile?['campus']?.toString();
+    });
   }
 
   @override
@@ -219,9 +222,22 @@ class _HomeContentState extends State<HomeContent> {
   Future<void> _loadBenefitHub({bool askCollege = false}) async {
     final seq = ++_benefitLoadSeq;
     if (mounted) setState(() => _benefitLoading = true);
-    final campus = await _resolveUserCampus();
+    // 지난번 학교를 알면 프로필을 기다리지 않는다. 서버가 느리거나 끊겨도 내 학교의 저장 목록이 나온다.
+    final known = await BenefitProfile.lastCampus();
+    final profileCampus = _resolveUserCampus();
+    final campus = known ?? await profileCampus;
+    if (known == null) {
+      if (campus != null) await BenefitProfile.setLastCampus(campus);
+    } else {
+      unawaited(profileCampus.then((now) async {
+        if (now == null || now == known) return;
+        await BenefitProfile.setLastCampus(now);
+        // 학교가 바뀌었다 — 새 학교로 다시 받는다.
+        if (mounted && seq == _benefitLoadSeq) _loadBenefitHub(askCollege: askCollege);
+      }));
+    }
     final college = campus == null ? null : await BenefitProfile.college(campus);
-    if (!mounted) return;
+    if (!mounted || seq != _benefitLoadSeq) return;
     setState(() {
       _benefitCampus = campus;
       _benefitCollege = college;

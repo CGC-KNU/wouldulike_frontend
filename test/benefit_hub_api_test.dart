@@ -1,8 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:new1/benefit_hub/benefit_hub_api_source.dart';
+import 'package:new1/benefit_hub/benefit_hub_source.dart';
 import 'package:new1/benefit_hub/hub_benefit.dart';
 import 'package:new1/utils/location_helper.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// 허브 앱 API 한 줄 모양(12/23 운영 응답의 칸 그대로, 값은 만든 것).
 Map<String, dynamic> item(String id,
@@ -347,6 +351,20 @@ void main() {
       clock = clock.add(const Duration(minutes: 11));
       await src.load(campus: '계명대');
       expect(calls, 3);
+    });
+
+    test('마지막 학교는 계정마다 따로 기억한다', () async {
+      String token(int id) => 'h.${base64Url.encode(utf8.encode('{"user_id":$id}'))}.s';
+      SharedPreferences.setMockInitialValues({'jwt_access_token': token(1)});
+      final prefs = await SharedPreferences.getInstance();
+      expect(await BenefitProfile.lastCampus(), isNull);
+      await BenefitProfile.setLastCampus('경북대');
+      await BenefitProfile.setLastCampus('');
+      expect(await BenefitProfile.lastCampus(), '경북대');
+      await prefs.setString('jwt_access_token', token(2));
+      expect(await BenefitProfile.lastCampus(), isNull);
+      await prefs.remove('jwt_access_token');
+      expect(await BenefitProfile.lastCampus(), isNull, reason: '로그인 전에는 모른다');
     });
 
     test('저장본 모양이 틀리면 버린다', () {
