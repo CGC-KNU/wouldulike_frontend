@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:new1/login_screen.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:new1/widgets/short_screen.dart';
 
 class _Device {
@@ -34,7 +35,7 @@ void _setDevice(WidgetTester tester, _Device d) {
 }
 
 void main() {
-  group('로그인 화면 — 「지금은 괜찮아요」가 화면 안에 다 보인다', () {
+  group('로그인 화면 — 로그인 버튼이 화면 안에 다 보인다', () {
     for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
       for (final d in _devices) {
         testWidgets('${platform.name} · ${d.name}', (tester) async {
@@ -45,12 +46,20 @@ void main() {
           debugDefaultTargetPlatformOverride = null;
 
           expect(tester.takeException(), isNull);
-          final skip = find.text('지금은 괜찮아요');
-          expect(skip, findsOneWidget);
-          final rect = tester.getRect(skip);
-          expect(rect.bottom, lessThanOrEqualTo(d.height - d.bottom));
-          // 버튼이 다른 것에 가리지 않고 눌린다.
-          expect(skip.hitTestable(), findsOneWidget);
+          // 로그인 없이 둘러보기가 나올 때까지 「지금은 괜찮아요」는 없다.
+          expect(find.text('지금은 괜찮아요'), findsNothing);
+          final buttons = [
+            find.byType(ElevatedButton),
+            if (platform == TargetPlatform.iOS)
+              find.byType(SignInWithAppleButton),
+          ];
+          for (final button in buttons) {
+            expect(button, findsOneWidget);
+            expect(tester.getRect(button).bottom,
+                lessThanOrEqualTo(d.height - d.bottom));
+            // 버튼이 다른 것에 가리지 않고 눌린다.
+            expect(button.hitTestable(), findsOneWidget);
+          }
         });
       }
     }

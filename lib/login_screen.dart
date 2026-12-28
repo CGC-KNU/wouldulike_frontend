@@ -196,11 +196,11 @@ class _LoginScreenState extends State<LoginScreen> {
     final bottomInset = MediaQuery.of(context).padding.bottom;
     final hasApple = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
     // 시트는 화면 높이의 34.4% 지만 버튼이 다 들어갈 높이보다 작아지지 않게 한다.
-    // (아이폰 듀오 바깥 화면 · 플립 바깥 화면처럼 키가 작으면 34.4% 로는 「지금은 괜찮아요」가 잘렸다.)
-    // 그래버 14 + 위 여백 + 카카오 54 + (간격 + Apple 54) + 간격 + 「지금은 괜찮아요」 48 + 여유 8
+    // (아이폰 듀오 바깥 화면 · 플립 바깥 화면처럼 키가 작으면 34.4% 로는 버튼이 잘린다.)
+    // 그래버 14 + 위 여백 24 + 카카오 54 + (간격 + Apple 54) + 아래 여백 24
     final r = screenHeight / 844;
     final sheetContentHeight =
-        14 + 62 * r + 54 + (hasApple ? 12 * r + 54 : 0) + 17 * r + 48 + 8;
+        14 + 24 + 54 + (hasApple ? 12 * r + 54 : 0) + 24;
     final sheetHeight = math.max(screenHeight * 0.344, sheetContentHeight);
     // 로고 칸은 원래처럼 시트 위로 4.4% 겹친다(시트가 커지면 그만큼 줄어든다).
     final logoBottom =
@@ -360,7 +360,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                 borderRadius: BorderRadius.circular(2),
                               ),
                             ),
-                            SizedBox(height: 62 * (screenHeight / 844)),
+                            // 「지금은 괜찮아요」는 로그인 없이 둘러보기가 나올 때까지 뺐다(2.7.1) —
+                            // 눌러도 다시 로그인 화면이 나왔다. 남은 버튼은 시트 가운데에 둔다.
+                            const Spacer(),
 
                             // 2. 버튼의 높이
                             //    현재: 50px로 조정하여 텍스트가 잘리지 않도록 함
@@ -423,32 +425,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 borderRadius: BorderRadius.circular(14),
                               ),
                             ],
-                            SizedBox(height: 17 * (screenHeight / 844)),
-                            GestureDetector(
-                              // 텍스트 line-height 때문에 글자가 박스 밖으로 밀려
-                              // 탭 영역과 어긋나던 문제 수정. 터치 영역 44pt 이상 확보.
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () {
-                                Navigator.pushReplacementNamed(
-                                    context, '/main');
-                              },
-                              child: Container(
-                                width: 168,
-                                height: 48,
-                                alignment: Alignment.center,
-                                child: const Text(
-                                  '지금은 괜찮아요',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: OnboardingStyle.muted,
-                                    fontSize: 16,
-                                    fontFamily: 'Pretendard',
-                                    fontWeight: FontWeight.w400,
-                                    letterSpacing: -0.50,
-                                  ),
-                                ),
-                              ),
-                            ),
+                            const Spacer(),
                           ],
                         ),
                       ),
