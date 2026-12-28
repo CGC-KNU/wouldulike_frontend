@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import '../config/analytics_events.dart';
 import '../utils/analytics_logger.dart';
 import 'api_client.dart';
+import 'app_session.dart';
 import 'coupon_service.dart';
 import 'mileage_service.dart';
 
@@ -77,6 +78,7 @@ class DeepLinkTarget {
     this.entry,
     this.communicationId,
     this.couponCode,
+    this.couponClaimSource = 'code_link',
   });
 
   final DeepLinkScreen screen;
@@ -97,6 +99,9 @@ class DeepLinkTarget {
 
   /// 「코드 입력」 창에 채울 쿠폰 코드(대문자). 스토리·QR 링크로 들어온다.
   final String? couponCode;
+
+  /// GA4 coupon_claim 의 source. 손으로 넣은 코드를 로그인 뒤에 이어 받을 때만 다르다.
+  final String couponClaimSource;
 
   /// 하단 탭 번호 ([AppTab]). 지도 홈(가운데)은 식당·내 지갑을 시트 탭으로 나눠 담는다.
   int get tabIndex {
@@ -583,6 +588,21 @@ class DeepLinkService {
     _pendingTarget = null;
     _pendingTabIndex = null;
     return target;
+  }
+
+  /// 로그인해야 열 수 있는 목적지. 로그인 화면은 끝나면 화면을 모두 비우고 메인을 새로 띄우므로
+  /// (`/main`), 부른 화면이 이어서 열 수 없다. 목적지를 남겨 두면 새 메인이 꺼내 연다 —
+  /// 처음 가입한 사람은 프로필을 마친 뒤에 열린다.
+  /// 로그인하지 않고 돌아오면 지운다. 나중에 로그인했을 때 갑자기 열리지 않게.
+  Future<void> openAfterLogin(
+      DeepLinkTarget target, Future<void> Function() openLogin) async {
+    final before = AppSession.revision.value;
+    _pendingTarget = target;
+    _pendingTabIndex = target.tabIndex;
+    await openLogin();
+    final loggedIn = AppSession.revision.value != before &&
+        await ApiClient.hasAccessToken();
+    if (!loggedIn) acknowledgeTarget(target);
   }
 
   /// A rejected live navigation must not reopen on the next main-screen mount.
