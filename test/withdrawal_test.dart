@@ -177,10 +177,31 @@ void main() {
     FakeBackend.routes['GET /api/users/me/'] =
         (_) => {'id': 1, 'rejoin_date_if_withdrawn': null};
     await open(tester, const WithdrawalScreen());
+    // 쓴 기록을 어떻게 하는지 모르는 옛 서버 — 단정하지 않는다.
+    expect(find.text('이미 쓴 기록에는 회원 번호가 남지 않아요'), findsOneWidget);
     expect(find.textContaining('카카오 연결도'), findsOneWidget);
     expect(find.textContaining('7일'), findsNothing);
     expect(find.textContaining('식별값'), findsNothing);
     if (shots) await captureScreen(tester, 'withdrawal_rejoin_off');
+  });
+
+  testWidgets('쓴 기록은 서버가 하는 대로 말한다', (tester) async {
+    for (final (keeps, line) in [
+      (false, '이미 쓴 기록도 함께 지워요'),
+      (true, '이미 쓴 기록은 내 계정과 연결을 끊어요'),
+    ]) {
+      FakeBackend.routes['GET /api/users/me/'] = (_) => {
+            'id': 1,
+            'rejoin_date_if_withdrawn': null,
+            'keeps_used_records_on_withdrawal': keeps,
+          };
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, const WithdrawalScreen());
+      expect(find.text(line), findsOneWidget);
+      expect(find.textContaining('「탈퇴한 사용자」'),
+          keeps ? findsOneWidget : findsNothing);
+      if (shots) await captureScreen(tester, 'withdrawal_keeps_$keeps');
+    }
   });
 
   testWidgets('서버가 실패하면 로그인한 채로 남고 다시 누를 수 있다', (tester) async {

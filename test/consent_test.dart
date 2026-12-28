@@ -164,6 +164,28 @@ void main() {
       });
     });
 
+    testWidgets('동의하지 않는 새 회원도 탈퇴하거나 로그아웃할 수 있다', (tester) async {
+      setPhone(tester);
+      await tester.pumpWidget(castorApp(routes: {
+        '/': (_) => const ConsentGate(child: Scaffold(body: Text('프로필 설정'))),
+        '/login': (_) => const Scaffold(body: Text('로그인 화면')),
+      }));
+      await letItLoad(tester);
+      await tester.tap(find.text('회원 탈퇴'));
+      await letItLoad(tester);
+      expect(find.byType(WithdrawalScreen), findsOneWidget);
+      await tester.tap(find.text('더 써 볼게요'));
+      await letItLoad(tester);
+      expect(find.text('동의하고 시작하기'), findsOneWidget);
+      await tester.tap(find.text('로그아웃'));
+      await letItLoad(tester);
+      await tester.tap(find.text('로그아웃').last);
+      await letItLoad(tester);
+      expect(find.text('로그인 화면'), findsOneWidget);
+      expect(await token(), isNull);
+      expect(posts, isEmpty);
+    });
+
     testWidgets('서버가 없거나 스위치가 꺼져 있으면 바로 지나간다', (tester) async {
       FakeBackend.routes.clear();
       await openGate(tester);

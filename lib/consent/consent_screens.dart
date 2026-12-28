@@ -138,12 +138,19 @@ class _ConsentGateState extends State<ConsentGate> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                child: ConsentSubmit(
-                  controller: c,
-                  label: '동의하고 시작하기',
-                  blockedReason: '필수 두 항목에 동의하면 시작할 수 있어요.',
-                  onSubmit: _submit,
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ConsentSubmit(
+                      controller: c,
+                      label: '동의하고 시작하기',
+                      blockedReason: '필수 두 항목에 동의하면 시작할 수 있어요.',
+                      onSubmit: _submit,
+                    ),
+                    // 로그인한 순간 계정은 이미 만들어졌다.
+                    _ConsentExits(controller: c, color: consentSub),
+                  ],
                 ),
               ),
             ],

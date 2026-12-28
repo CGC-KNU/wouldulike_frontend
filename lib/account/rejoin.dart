@@ -36,6 +36,14 @@ enum RejoinLimit {
   return (day == null ? RejoinLimit.unknown : RejoinLimit.on, day);
 }
 
+/// 지금 탈퇴하면 쓴 기록을 번호만 지워 남기는지(true), 함께 지우는지(false).
+/// 처리방침 시행일에 바뀌므로 서버가 정한다. 못 불러왔거나 옛 서버면 null.
+bool? readKeepsUsedRecords(Map<String, dynamic>? profile) =>
+    switch (profile?['keeps_used_records_on_withdrawal']) {
+      final bool keeps => keeps,
+      _ => null,
+    };
+
 /// 탈퇴하고 7일이 안 된 계정으로 로그인했을 때의 안내. 닫으면 로그인 화면에 그대로 남는다.
 Future<void> showRejoinRestrictedDialog(
   BuildContext context, {

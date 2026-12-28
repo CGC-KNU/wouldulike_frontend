@@ -72,6 +72,9 @@ class _WithdrawalScreenState extends State<WithdrawalScreen> {
   RejoinLimit _rejoin = RejoinLimit.loading;
   String? _rejoinDay;
 
+  /// 쓴 기록을 남기는지. 모르면 null.
+  bool? _keepsRecords;
+
   /// 휴대폰 설정에서 우주라이크 알림을 이미 껐는가.
   bool _pushOff = false;
   WithdrawalReason? _reason;
@@ -94,12 +97,13 @@ class _WithdrawalScreenState extends State<WithdrawalScreen> {
   }
 
   Future<void> _loadRejoin() async {
-    final (limit, day) =
-        readRejoinLimit(await UserService.fetchCurrentUserProfile());
+    final profile = await UserService.fetchCurrentUserProfile();
+    final (limit, day) = readRejoinLimit(profile);
     if (!mounted) return;
     setState(() {
       _rejoin = limit;
       _rejoinDay = day;
+      _keepsRecords = readKeepsUsedRecords(profile);
     });
   }
 
@@ -492,11 +496,27 @@ class _WithdrawalScreenState extends State<WithdrawalScreen> {
           Text('$via 연결도 함께 끊어요', style: title),
           const SizedBox(height: 2),
           const Text('자동으로 끊지 못하면 탈퇴 뒤에\n직접 끊는 방법을 알려 드려요.', style: text),
-          const SizedBox(height: 12),
-          const Text('이미 쓴 기록은 누구 것인지 알 수 없게 바꿔요', style: title),
-          const SizedBox(height: 2),
-          const Text('쿠폰 · 스탬프 · 마일리지를 쓴 기록은 내 계정과 연결을 끊고 「탈퇴한 사용자」로 남겨요.',
-              style: text),
+          // 불러오는 동안은 말하지 않는다. 문구가 바뀌어 보이지 않게.
+          if (_rejoin != RejoinLimit.loading) ...[
+            const SizedBox(height: 12),
+            Text(
+                switch (_keepsRecords) {
+                  true => '이미 쓴 기록은 내 계정과 연결을 끊어요',
+                  false => '이미 쓴 기록도 함께 지워요',
+                  null => '이미 쓴 기록에는 회원 번호가 남지 않아요',
+                },
+                style: title),
+            const SizedBox(height: 2),
+            Text(
+                switch (_keepsRecords) {
+                  true =>
+                    '쿠폰 · 스탬프 · 마일리지를 쓴 기록은 회원 번호를 지우고 「탈퇴한 사용자」로 남겨요.',
+                  false => '쿠폰 · 스탬프 · 마일리지를 쓴 기록까지 지워요.',
+                  null =>
+                    '쿠폰 · 스탬프 · 마일리지를 쓴 기록은 지우거나, 회원 번호를 지우고 「탈퇴한 사용자」로 남겨요.',
+                },
+                style: text),
+          ],
         ],
       ),
     );
