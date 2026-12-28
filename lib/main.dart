@@ -26,6 +26,7 @@ import 'onboarding/onboarding_intro_screen.dart';
 import 'onboarding/onboarding_prefs.dart';
 import 'onboarding/onboarding_reward_flow.dart';
 import 'onboarding/signup_onboarding_gate.dart';
+import 'partner/partner_access_controller.dart';
 import 'utils/analytics_logger.dart';
 import 'services/remote_text_service.dart';
 import 'utils/analytics_navigator_observer.dart';
@@ -437,6 +438,8 @@ class _AppEntryScreenState extends State<AppEntryScreen> {
   // 온보딩(튜토리얼) 게이트: 첫 실행 인삿말 컷 / 가입 직후 보상 플로우
   bool _introSeen = true;
   bool _showRewardFlow = false;
+  // 학생용 가입을 안 마친 사장님 — 가입 화면보다 파트너 모드를 먼저 연다
+  bool _partnerFirst = false;
   // 로그인 전 보상 플로우(식당 선택→룰렛→로그인 유도) — 프로토타입 화면 2·3
   bool _showPreLoginReward = false;
   // 부트스트랩 시점에 이미 프로필이 완성돼 있었는지 — 방금 가입한 신규
@@ -476,12 +479,15 @@ class _AppEntryScreenState extends State<AppEntryScreen> {
     await OnboardingPrefs.pullFromServer();
     // 앱 종료 등으로 보상 온보딩을 못 본 가입자는 다음 실행에서 이어서 보여준다.
     final showRewardFlow = await OnboardingPrefs.shouldShowRewardFlow();
+    final profileIncomplete = UserService.isRequiredProfileIncomplete(profile);
+    final partnerFirst = profileIncomplete &&
+        await PartnerAccessController.opensPartnerFirst();
     if (!mounted) return;
     AnalyticsLogger.setUserPropertiesFromProfile(profile);
-    final profileIncomplete = UserService.isRequiredProfileIncomplete(profile);
     setState(() {
       _profile = profile;
       _isProfileIncomplete = profileIncomplete;
+      _partnerFirst = partnerFirst;
       // 부트스트랩 시점에 이미 프로필이 완성돼 있었다면 방금 가입한 게 아니라
       // 예전부터 쓰던 계정이라는 뜻이다 (신규 가입자는 항상 프로필이 비어
       // 있어 아래 ProfileSetupScreen 분기를 거친다).
@@ -542,6 +548,15 @@ class _AppEntryScreenState extends State<AppEntryScreen> {
         );
       }
       return const LoginScreen();
+    }
+    if (_partnerFirst) {
+      return MainAppScreen(
+        signupGate: SignupOnboardingGate(
+          profileIncomplete: true,
+          initialProfile: _profile,
+          fromPartner: true,
+        ),
+      );
     }
     if (_isProfileIncomplete) {
       return ProfileSetupScreen(
@@ -637,7 +652,18 @@ class MainScreenState extends State<MainScreen> {
         // 프로필 확인 실패 시 기존 동작(메인 진입) 유지
       }
       final showRewardFlow = await OnboardingPrefs.shouldShowRewardFlow();
-      destination = (profileIncomplete || showRewardFlow)
+      // 매장이 붙은 사장님에게는 닉네임·학교를 먼저 묻지 않는다. 일반 모드를 처음 쓸 때 묻는다(12/19).
+      final partnerFirst = profileIncomplete &&
+          await PartnerAccessController.opensPartnerFirst();
+      destination = partnerFirst
+          ? MainAppScreen(
+              signupGate: SignupOnboardingGate(
+                profileIncomplete: true,
+                initialProfile: profile,
+                fromPartner: true,
+              ),
+            )
+          : (profileIncomplete || showRewardFlow)
           ? SignupOnboardingGate(
               profileIncomplete: profileIncomplete,
               initialProfile: profile,

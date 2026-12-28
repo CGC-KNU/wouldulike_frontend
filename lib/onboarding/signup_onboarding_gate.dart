@@ -17,10 +17,14 @@ class SignupOnboardingGate extends StatefulWidget {
     super.key,
     required this.profileIncomplete,
     this.initialProfile,
+    this.fromPartner = false,
   });
 
   final bool profileIncomplete;
   final Map<String, dynamic>? initialProfile;
+
+  /// 사장님이 파트너 모드에서 일반 모드로 나온 길 — 끝나고 파트너 모드로 되돌려 보내지 않는다.
+  final bool fromPartner;
 
   @override
   State<SignupOnboardingGate> createState() => _SignupOnboardingGateState();
@@ -77,6 +81,6 @@ class _SignupOnboardingGateState extends State<SignupOnboardingGate> {
         },
       );
     }
-    return const MainAppScreen();
+    return MainAppScreen(autoEnterPartner: !widget.fromPartner);
   }
 }

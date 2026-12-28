@@ -1,9 +1,19 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
+import '../account/rejoin.dart';
+import '../account/social_sign_in.dart';
 import '../config/analytics_events.dart';
+import '../config/screen_ids.dart';
+import '../errors/app_error.dart';
+import '../onboarding/onboarding_prefs.dart';
+import '../onboarding/onboarding_style.dart';
+import '../services/auth_service.dart';
 import '../utils/analytics_logger.dart';
 import 'partner_access_controller.dart';
 import 'partner_design.dart';
@@ -13,17 +23,28 @@ import 'partner_login_api.dart';
 ///
 /// 웹 대시보드의 점주 인증 화면(/auth/verify-pin)을 옮겼다. 앱에서는 이미 로그인돼 있어서
 /// 카카오 로그인 단계·관리자 접속·대시보드 토큰 저장은 뺐다. 성공하면 `true` 로 닫힌다.
+///
+/// [signIn] 을 주면 로그인 전에 여는 「사장님 로그인」이 된다(12/19): ① 계정 로그인 → ② 매장 확인.
+/// 이미 매장이 연결된 계정이면 ② 없이 닫힌다. ② 에서 그만두면 로그아웃해 원래 화면으로 돌아간다.
 class PartnerLoginScreen extends StatefulWidget {
   const PartnerLoginScreen({
     super.key,
     this.api = const PartnerLoginApi(),
     this.onInquiry,
+    this.signIn,
+    this.isLinkedAccount = PartnerAccessController.isLinkedAccount,
   });
 
   final PartnerLoginApi api;
 
   /// 'PIN 을 모르시면' 안내의 1대1 문의. null 이면 문의 링크를 숨긴다.
   final VoidCallback? onInquiry;
+
+  /// null 이면 이미 로그인한 상태에서 연 것이라 매장 확인만 한다.
+  final SocialSignIn? signIn;
+
+  /// 방금 로그인한 계정에 매장이 붙어 있는가. 확인하지 못하면 예외를 던진다.
+  final Future<bool> Function() isLinkedAccount;
 
   @override
   State<PartnerLoginScreen> createState() => _PartnerLoginScreenState();
@@ -42,9 +63,21 @@ class _PartnerLoginScreenState extends State<PartnerLoginScreen> {
   bool _verifying = false;
   String? _error;
 
+  /// 「사장님 로그인」에서 로그인한 계정. 아직이면 null.
+  SocialProvider? _account;
+
+  /// 계정 로그인·로그아웃 중 — 두 번 눌리거나 도중에 닫히지 않게 한다.
+  bool _accountBusy = false;
+
+  bool get _withAccount => widget.signIn != null;
+  bool get _onAccountStep => _withAccount && _account == null;
+
   String get _query => _queryController.text.trim();
   bool get _canSubmit =>
-      _selected != null && _pinController.text.length == 4 && !_verifying;
+      _selected != null &&
+      _pinController.text.length == 4 &&
+      !_verifying &&
+      !_accountBusy;
 
   @override
   void dispose() {
@@ -105,6 +138,107 @@ class _PartnerLoginScreenState extends State<PartnerLoginScreen> {
     });
   }
 
+  Future<void> _signIn(SocialProvider provider) async {
+    if (_accountBusy) return;
+    setState(() {
+      _accountBusy = true;
+      _error = null;
+    });
+    final params = <String, Object?>{
+      AnalyticsEvents.paramMethod: provider.name,
+      AnalyticsEvents.paramEntryPoint: 'partner_login',
+    };
+    void log(String result, [Object? isNew]) => AnalyticsLogger.logEvent(
+          AnalyticsEvents.loginCompleted,
+          parameters: {
+            ...params,
+            AnalyticsEvents.paramResult: result,
+            if (isNew is bool) AnalyticsEvents.paramIsNewUser: isNew,
+          },
+        );
+    AnalyticsLogger.logEvent(AnalyticsEvents.loginStart, parameters: params);
+    String? error;
+    var signedIn = false;
+    try {
+      final data = await widget.signIn!.signIn(provider);
+      signedIn = true;
+      log('success', data['is_new']);
+      if (data['is_new'] == true) {
+        await OnboardingPrefs.pushLocalRewardFlagsForNewAccount();
+      }
+      await OnboardingPrefs.pullFromServer();
+      final linked = await widget.isLinkedAccount();
+      if (!mounted) return;
+      if (linked) {
+        Navigator.of(context).pop(true);
+        return;
+      }
+      setState(() {
+        _account = provider;
+        _accountBusy = false;
+      });
+      return;
+    } on SignInCancelled {
+      log('cancelled');
+    } on RejoinRestrictedException catch (e) {
+      log('rejoin_restricted');
+      final day = rejoinDayLabel(e.rejoinDate);
+      error = day == null
+          ? '탈퇴한 ${provider.label} 계정은 $kRejoinDays일 동안 다시 가입할 수 없어요.'
+          : '탈퇴한 ${provider.label} 계정은 $day부터 다시 가입할 수 있어요.';
+    } catch (e) {
+      if (signedIn) {
+        // 매장이 연결된 계정인지 모르면 PIN 을 다시 묻지 않고 처음부터 다시 하게 한다.
+        await _signOut();
+      } else {
+        log('error');
+      }
+      final kind = e is SignInWithAppleAuthorizationException
+          ? const AppError(AppErrorKind.server)
+          : AppError.from(e);
+      reportAppError(ScreenIds.partnerLogin, kind, shape: 'inline');
+      error = kind.kind == AppErrorKind.offline
+          ? '${kind.snackText}.'
+          : '로그인하지 못했어요. 잠시 후 다시 시도해 주세요.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _accountBusy = false;
+      _error = error;
+    });
+  }
+
+  Future<void> _signOut() async {
+    try {
+      await AuthService.logout();
+    } catch (_) {}
+  }
+
+  /// 매장을 확인하지 않고 그만둘 때 — 로그인한 채로 로그인 화면에 돌아가지 않게 로그아웃한다.
+  Future<void> _leaveAccount({required bool close}) async {
+    if (_accountBusy || _verifying) return;
+    setState(() => _accountBusy = true);
+    await _signOut();
+    if (!mounted) return;
+    _clearSelection();
+    setState(() {
+      _account = null;
+      _accountBusy = false;
+      _queryController.clear();
+      _results = const [];
+    });
+    if (close) Navigator.of(context).pop(false);
+  }
+
+  void _close() {
+    if (_accountBusy) return;
+    if (_account != null) {
+      unawaited(_leaveAccount(close: true));
+    } else {
+      Navigator.of(context).pop(false);
+    }
+  }
+
   Future<void> _submit() async {
     final store = _selected;
     if (store == null || !_canSubmit) return;
@@ -138,123 +272,216 @@ class _PartnerLoginScreenState extends State<PartnerLoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Theme(
-      data: PartnerDesign.theme,
-      child: Scaffold(
-        backgroundColor: PartnerDesign.background,
-        appBar: AppBar(
+    return PopScope(
+      canPop: _account == null && !_accountBusy,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _close();
+      },
+      child: Theme(
+        data: PartnerDesign.theme,
+        child: Scaffold(
           backgroundColor: PartnerDesign.background,
-          leading: IconButton(
-            tooltip: '닫기',
-            icon: const Icon(Icons.close_rounded),
-            onPressed: () => Navigator.of(context).pop(false),
+          appBar: AppBar(
+            backgroundColor: PartnerDesign.background,
+            leading: IconButton(
+              tooltip: '닫기',
+              icon: const Icon(Icons.close_rounded),
+              onPressed: _close,
+            ),
           ),
-        ),
-        body: SafeArea(
-          top: false,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            children: [
-              const Text(
-                '파트너 모드 로그인',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: PartnerDesign.navy,
+          body: SafeArea(
+            top: false,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              children: [
+                Text(
+                  _withAccount ? '사장님 로그인' : '파트너 모드 로그인',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: PartnerDesign.navy,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                '매장을 찾아 고르고 4자리 PIN을 입력하세요',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13.5, color: PartnerDesign.muted),
-              ),
-              const SizedBox(height: 28),
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x0F111827),
-                      blurRadius: 12,
-                      offset: Offset(0, 2),
-                    ),
-                  ],
+                const SizedBox(height: 6),
+                Text(
+                  _onAccountStep
+                      ? '매장을 운영하는 분만 이용할 수 있어요'
+                      : '매장을 찾아 고르고 4자리 PIN을 입력하세요',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      fontSize: 13.5, color: PartnerDesign.muted),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const _FieldLabel('매장 선택'),
-                    if (_selected != null)
-                      _buildSelectedStore(_selected!)
-                    else
-                      _buildSearch(),
-                    if (_selected != null) ...[
-                      const SizedBox(height: 20),
-                      const _FieldLabel('4자리 PIN'),
-                      _buildPinField(),
-                    ],
-                    if (_error != null) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        _error!,
-                        style: const TextStyle(
-                            fontSize: 12.5, color: PartnerDesign.red),
+                if (_withAccount) ...[
+                  const SizedBox(height: 18),
+                  _Steps(storeStep: !_onAccountStep),
+                  const SizedBox(height: 18),
+                ] else
+                  const SizedBox(height: 28),
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x0F111827),
+                        blurRadius: 12,
+                        offset: Offset(0, 2),
                       ),
                     ],
-                    const SizedBox(height: 20),
-                    SizedBox(
-                      height: 50,
-                      child: FilledButton(
-                        onPressed: _canSubmit ? _submit : null,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: PartnerDesign.periwinkle,
-                          disabledBackgroundColor:
-                              PartnerDesign.periwinkle.withValues(alpha: 0.4),
-                          foregroundColor: Colors.white,
-                          disabledForegroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          textStyle: const TextStyle(
-                            fontFamily: 'Pretendard',
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                          ),
+                  ),
+                  child: _onAccountStep
+                      ? _buildAccountStep()
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (_account != null) _buildAccountLine(_account!),
+                            const _FieldLabel('매장 선택'),
+                            if (_selected != null)
+                              _buildSelectedStore(_selected!)
+                            else
+                              _buildSearch(),
+                            if (_selected != null) ...[
+                              const SizedBox(height: 20),
+                              const _FieldLabel('4자리 PIN'),
+                              _buildPinField(),
+                            ],
+                            if (_error != null) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                _error!,
+                                style: const TextStyle(
+                                    fontSize: 12.5, color: PartnerDesign.red),
+                              ),
+                            ],
+                            const SizedBox(height: 20),
+                            SizedBox(
+                              height: 50,
+                              child: FilledButton(
+                                onPressed: _canSubmit ? _submit : null,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: PartnerDesign.periwinkle,
+                                  disabledBackgroundColor: PartnerDesign
+                                      .periwinkle
+                                      .withValues(alpha: 0.4),
+                                  foregroundColor: Colors.white,
+                                  disabledForegroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  textStyle: const TextStyle(
+                                    fontFamily: 'Pretendard',
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                child: Text(_verifying ? '확인 중...' : '로그인'),
+                              ),
+                            ),
+                          ],
                         ),
-                        child: Text(_verifying ? '확인 중...' : '로그인'),
-                      ),
-                    ),
-                  ],
                 ),
-              ),
-              const SizedBox(height: 18),
-              const Text(
-                'PIN을 모르시면 담당자에게 말씀해 주세요.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12.5, color: PartnerDesign.muted),
-              ),
-              if (widget.onInquiry != null)
-                Center(
-                  child: TextButton(
-                    onPressed: widget.onInquiry,
-                    child: const Text(
-                      '카카오톡 1대1 문의',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: PartnerDesign.navy,
+                const SizedBox(height: 18),
+                const Text(
+                  'PIN을 모르시면 담당자에게 말씀해 주세요.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12.5, color: PartnerDesign.muted),
+                ),
+                if (widget.onInquiry != null)
+                  Center(
+                    child: TextButton(
+                      onPressed: widget.onInquiry,
+                      child: const Text(
+                        '카카오톡 1대1 문의',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: PartnerDesign.navy,
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildAccountStep() {
+    final hasApple = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: 50,
+          child: ElevatedButton.icon(
+            onPressed:
+                _accountBusy ? null : () => _signIn(SocialProvider.kakao),
+            style: OnboardingStyle.kakaoButton(),
+            icon: SvgPicture.asset('assets/icons/kakaotalk.svg',
+                width: 22, height: 20),
+            label: const Text('카카오로 로그인'),
+          ),
+        ),
+        if (hasApple) ...[
+          const SizedBox(height: 10),
+          // 로그인 중에는 카카오 버튼처럼 흐리게 하고 누르지 못하게 한다.
+          IgnorePointer(
+            ignoring: _accountBusy,
+            child: Opacity(
+              opacity: _accountBusy ? 0.45 : 1,
+              child: SignInWithAppleButton(
+                onPressed: () => _signIn(SocialProvider.apple),
+                text: 'Apple로 로그인',
+                height: 50,
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+          ),
+        ],
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          Text(_error!,
+              style: const TextStyle(
+                  fontSize: 12.5, height: 1.5, color: PartnerDesign.red)),
+        ],
+        const SizedBox(height: 14),
+        Text(
+          _accountBusy
+              ? '로그인하고 있어요...'
+              : '처음이면 다음 화면에서 매장과 PIN을 확인해요. 이미 매장을 연결한 계정이면 바로 들어가요.',
+          style: const TextStyle(
+              fontSize: 12.5, height: 1.55, color: PartnerDesign.muted),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAccountLine(SocialProvider account) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text('${account.label} 계정으로 로그인했어요',
+                style:
+                    const TextStyle(fontSize: 13, color: PartnerDesign.muted)),
+          ),
+          TextButton(
+            onPressed: _accountBusy || _verifying
+                ? null
+                : () => _leaveAccount(close: false),
+            child: const Text('계정 바꾸기',
+                style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: PartnerDesign.navy)),
+          ),
+        ],
       ),
     );
   }
@@ -412,6 +639,66 @@ class _FieldLabel extends StatelessWidget {
           fontWeight: FontWeight.w600,
           color: Color(0xFF374151),
         ),
+      ),
+    );
+  }
+}
+
+/// 「사장님 로그인」의 두 단계 — 계정 로그인 → 매장 확인.
+class _Steps extends StatelessWidget {
+  const _Steps({required this.storeStep});
+
+  final bool storeStep;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget step(Widget mark, String label, bool on) {
+      final color = on ? PartnerDesign.navy : PartnerDesign.muted;
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 20,
+            height: 20,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: on ? PartnerDesign.periwinkle : const Color(0xFFD1D5DB),
+            ),
+            child: mark,
+          ),
+          const SizedBox(width: 6),
+          Text(label,
+              style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                  color: color)),
+        ],
+      );
+    }
+
+    Widget number(String n) => Text(n,
+        style: const TextStyle(
+            fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white));
+
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        children: [
+          step(
+              storeStep
+                  ? const Icon(Icons.check_rounded,
+                      size: 14, color: Colors.white)
+                  : number('1'),
+              '계정 로그인',
+              true),
+          Container(
+              width: 24,
+              height: 1,
+              margin: const EdgeInsets.symmetric(horizontal: 8),
+              color: const Color(0xFFD1D5DB)),
+          step(number('2'), '매장 확인', storeStep),
+        ],
       ),
     );
   }

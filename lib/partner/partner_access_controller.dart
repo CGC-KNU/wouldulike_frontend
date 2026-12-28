@@ -73,6 +73,28 @@ class PartnerAccessController extends ChangeNotifier
     return jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
   }
 
+  /// 지금 로그인한 계정에 매장이 붙어 있는가. 확인하지 못하면 예외를 던진다.
+  static Future<bool> isLinkedAccount() async =>
+      (await _defaultMe())['is_partner'] == true;
+
+  /// 앱을 켜거나 로그인한 직후 파트너 모드로 바로 들어갈 계정인가 — 학생용 가입 화면보다 먼저 연다.
+  /// 확인하지 못하면 false(원래 순서대로 간다).
+  static Future<bool> opensPartnerFirst() async {
+    if (ApiClient.isLab) return false;
+    try {
+      final me = await _defaultMe().timeout(const Duration(seconds: 8));
+      final stores = me['stores'];
+      if (me['is_partner'] != true || stores is! List || stores.isEmpty) {
+        return false;
+      }
+      return (await PartnerApiClient().request('config').timeout(
+              const Duration(seconds: 8)))['enabled'] ==
+          true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   void start() {
     WidgetsBinding.instance.addObserver(this);
     AppSession.revision.addListener(_sessionChanged);
