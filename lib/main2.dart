@@ -9,6 +9,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:new1/map_home/map_home_screen.dart';
 import 'home.dart';
 import 'my.dart';
+import 'popup/home_popups.dart';
 import 'package:new1/services/api_client.dart';
 import 'package:new1/services/deep_link_router.dart';
 import 'package:new1/services/deep_link_service.dart';
@@ -212,9 +213,25 @@ class _MainAppScreenState extends State<MainAppScreen>
           !_initializingMode &&
           !_partnerRouteOpen &&
           ModalRoute.of(context)?.isCurrent == true) {
-        LimitedCouponOfferFlow.maybePresent(context);
+        unawaited(_presentNoticeThenOffers());
       }
     });
+  }
+
+  /// 약관 안내 → 쿠폰 안내 순서. 한 번에 하나만 띄운다.
+  Future<void> _presentNoticeThenOffers() async {
+    bool isFree() =>
+        mounted &&
+        !_initializingMode &&
+        !_partnerRouteOpen &&
+        ModalRoute.of(context)?.isCurrent == true;
+    if (_selectedIndex == AppTab.home &&
+        await PolicyNoticeFlow.maybePresent(context,
+            canShow: () => isFree() && _selectedIndex == AppTab.home)) {
+      return;
+    }
+    if (!mounted || !isFree()) return;
+    LimitedCouponOfferFlow.maybePresent(context);
   }
 
   StreamSubscription<int>? _deepLinkTabSub;

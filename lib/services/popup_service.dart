@@ -52,6 +52,14 @@ class HomePopupItem {
 
   /// 링크가 있을 때만 탭이 동작한다.
   bool get hasLink => instagramUrl.isNotEmpty;
+
+  /// 약관·개인정보처리방침 안내. 홍보 팝업과 달리 한 번 닫으면 다시 띄우지 않는다.
+  bool get isPolicyNotice {
+    final uri = Uri.tryParse(instagramUrl);
+    if (uri == null || uri.host != 'wouldulike.kr') return false;
+    final first = uri.pathSegments.isEmpty ? '' : uri.pathSegments.first;
+    return first == 'privacy' || first == 'terms';
+  }
 }
 
 class PopupService {
