@@ -213,7 +213,11 @@ class _HomeContentState extends State<HomeContent> {
     });
   }
 
+  /// 늦게 온 목록이 그 뒤에 새로 부른 것(학교 바꿈 · 다시 시도)을 덮지 않게 센다.
+  int _benefitLoadSeq = 0;
+
   Future<void> _loadBenefitHub({bool askCollege = false}) async {
+    final seq = ++_benefitLoadSeq;
     if (mounted) setState(() => _benefitLoading = true);
     final campus = await _resolveUserCampus();
     final college = campus == null ? null : await BenefitProfile.college(campus);
@@ -222,8 +226,15 @@ class _HomeContentState extends State<HomeContent> {
       _benefitCampus = campus;
       _benefitCollege = college;
     });
-    final feed = await BenefitHubSource.instance.load(campus: campus);
-    if (!mounted) return;
+    final feed = await BenefitHubSource.instance.load(
+      campus: campus,
+      onUpdate: (late) {
+        if (!mounted || seq != _benefitLoadSeq) return;
+        setState(() => _benefitFeed = late);
+        BenefitSaves.instance.refreshFrom(late);
+      },
+    );
+    if (!mounted || seq != _benefitLoadSeq) return;
     setState(() {
       _benefitLoading = false;
       _benefitFeed = feed;

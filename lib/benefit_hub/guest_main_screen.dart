@@ -173,7 +173,12 @@ class _GuestBenefitViewState extends State<GuestBenefitView> {
       if (r.id == pickedId) campus = r.campus;
     }
     if (campus == null && isKnownCampus(savedCampus)) campus = savedCampus;
-    final feed = await BenefitHubSource.instance.load(campus: campus);
+    final feed = await BenefitHubSource.instance.load(
+      campus: campus,
+      onUpdate: (late) {
+        if (mounted) setState(() => _feed = late);
+      },
+    );
     if (!mounted) return;
     setState(() {
       _pickedName = results[1] as String?;

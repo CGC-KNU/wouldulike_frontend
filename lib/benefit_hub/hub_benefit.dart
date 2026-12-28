@@ -259,6 +259,7 @@ class HubBenefit {
     this.howTo,
     this.brand,
     this.icon,
+    this.opensAt,
     this.raw,
   });
 
@@ -303,6 +304,11 @@ class HubBenefit {
 
   /// 그림 이름. 아직 허브가 안 보내는 칸 — 오면 앱의 규칙보다 먼저 쓴다(damoa_icons.dart).
   final String? icon;
+
+  /// 열리는 시각(선착순 · 행사). 지난 시각도 그대로 온다 — 화면에는 [opensLater] 일 때만 쓴다.
+  final DateTime? opensAt;
+
+  bool opensLater(DateTime now) => opensAt?.isAfter(now) ?? false;
 
   /// 허브 항목 id. 같은 캠페인 묶음(group_key)은 서버에서 한 줄로 합쳐 온다고 본다.
   final String id;
@@ -358,16 +364,27 @@ class HubBenefit {
   /// 접수가 끝난 공공 지원의 다음 회차 안내(「2026년 접수는 끝났어요 …」). 있으면 「알림 받기」.
   final String? nextRoundNotice;
 
+  /// 안드로이드인데 Google Play 주소가 없고 버튼 주소가 App Store 뿐이다 — 원문으로 보내고 문구도 「상세 보기」로.
+  bool get _noAndroidApp {
+    final c = cta;
+    if (c == null || c.kind != CtaKind.app || appUrlAndroid != null) return false;
+    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    final url = c.url;
+    return url != null && (url == appUrlIos || Uri.tryParse(url)?.host == 'apps.apple.com');
+  }
+
+  /// 누르면 바로 받는 버튼(앱 · 쿠폰)인지. 원문 · 상세로 가는 버튼은 시작 전에도 잠그지 않는다.
+  bool get receivesDirectly =>
+      !_noAndroidApp && (cta?.kind == CtaKind.app || cta?.kind == CtaKind.coupon);
+
   /// 받기 버튼이 갈 곳. 버튼이 없는 혜택(cta.kind none)이면 null.
   String? get outUrl {
     final c = cta;
     if (c != null) {
       if (c.kind == CtaKind.none) return null;
+      if (_noAndroidApp) return sourceUrl;
       if (c.kind == CtaKind.app && defaultTargetPlatform == TargetPlatform.android) {
-        final android = appUrlAndroid;
-        if (android != null) return android;
-        // 안드로이드 주소가 없는데 버튼 주소가 iOS 앱스토어면 원문으로 보낸다.
-        if (c.url != null && c.url == appUrlIos) return sourceUrl;
+        return appUrlAndroid ?? c.url ?? sourceUrl;
       }
       return c.url ?? sourceUrl;
     }
@@ -382,8 +399,8 @@ class HubBenefit {
   /// 버튼을 그릴지. 문구는 [ctaLabel].
   bool get hasButton => outUrl != null;
 
-  /// 버튼 문구 — 허브 것 그대로. 옛 샘플은 「받으러 가기」.
-  String get ctaLabel => cta?.label ?? '받으러 가기';
+  /// 버튼 문구 — 허브 것 그대로. 안드로이드 앱 주소가 없으면 「상세 보기」, 옛 샘플은 「받으러 가기」.
+  String get ctaLabel => _noAndroidApp ? '상세 보기' : cta?.label ?? '받으러 가기';
 
   /// 마감까지 남은 날. 지났으면 음수, 마감이 없으면 null. 저장한 목록도 오늘 기준으로 다시 센다.
   int? daysLeftOn(DateTime now) {
@@ -432,6 +449,12 @@ class HubBenefit {
     if (raw is int) return raw;
     if (raw is num) return raw.round();
     return int.tryParse('${raw ?? ''}'.trim());
+  }
+
+  /// 허브가 대상을 못 찾으면 「원문에 없음」이라고 적어 보낸다 — 빈칸으로 본다.
+  static String? _audience(Object? raw) {
+    final s = _text(raw);
+    return s == '원문에 없음' ? null : s;
   }
 
   static DateTime? _date(Object? raw) {
@@ -488,7 +511,7 @@ class HubBenefit {
       imageUrl: m['image'] is String ? _text(m['image']) : _text(m['image_url']),
       provider: _text(m['provider']),
       receiveAt: _text(m['receive_at']),
-      audience: _text(m['audience']),
+      audience: _audience(m['audience']),
       studentScope: StudentScope.parse(m['student_scope']),
       verifyMethod: _text(m['verify_method']),
       applyFrom: _date(m['apply_from']),
@@ -523,6 +546,7 @@ class HubBenefit {
       howTo: _text(m['how_to']),
       brand: _text(m['brand']),
       icon: _text(m['icon']),
+      opensAt: DateTime.tryParse(_text(m['opens_at']) ?? ''),
     );
   }
 }

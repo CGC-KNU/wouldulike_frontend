@@ -34,8 +34,9 @@ abstract final class BenefitTab {
 ///
 /// [load] 는 던지지 않는다 — 못 받으면 저장해 둔 목록([BenefitHubFeed.fromCache]),
 /// 그것도 없으면 [BenefitHubFeed.failedEmpty].
+/// 느려서 저장해 둔 목록을 먼저 돌려준 뒤 새 목록이 오면 [onUpdate] 로 한 번 더 알린다.
 abstract class BenefitHubSource {
-  Future<BenefitHubFeed> load({String? campus});
+  Future<BenefitHubFeed> load({String? campus, void Function(BenefitHubFeed)? onUpdate});
 
   static BenefitHubSource instance =
       BenefitTab.useSample ? SampleBenefitHubSource() : HubApiSource();
@@ -47,7 +48,8 @@ class SampleBenefitHubSource implements BenefitHubSource {
   final String assetPath;
 
   @override
-  Future<BenefitHubFeed> load({String? campus}) async {
+  Future<BenefitHubFeed> load(
+      {String? campus, void Function(BenefitHubFeed)? onUpdate}) async {
     try {
       final raw = await rootBundle.loadString(assetPath);
       final decoded = jsonDecode(raw);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -113,6 +114,9 @@ class HubApiSource implements BenefitHubSource {
   /// 같은 조건으로 이 안에 받은 게 있으면 그대로 쓴다. 한 번에 ~1.5MB 이고 허브는 한 시간에 한 번 바뀐다.
   static const Duration reuseFor = Duration(minutes: 10);
 
+  /// 이만큼 기다려도 안 오면 저장해 둔 목록을 먼저 보인다(허브 문서 v1.1). 저장본이 없으면 끝까지 기다린다.
+  static const Duration slowAfter = Duration(seconds: 5);
+
   final HubPageFetcher _fetchPage;
   final HubFeedCache _cache;
   final Future<LatLon?> Function() _location;
@@ -138,7 +142,8 @@ class HubApiSource implements BenefitHubSource {
   static String _coord(double v) => v.toStringAsFixed(4);
 
   @override
-  Future<BenefitHubFeed> load({String? campus}) async {
+  Future<BenefitHubFeed> load(
+      {String? campus, void Function(BenefitHubFeed)? onUpdate}) async {
     final base = <String, String>{};
     try {
       final loc = await _location();
@@ -161,6 +166,32 @@ class HubApiSource implements BenefitHubSource {
       return BenefitHubFeed.fromJson(snap.json);
     }
 
+    // 마감 지난 혜택은 feed.live() 가 오늘 날짜로 다시 걸러 낸다.
+    final saved = snap != null && snap.campus == campus
+        ? BenefitHubFeed.fromJson(snap.json).copyWith(savedAt: snap.savedAt)
+        : null;
+    final fresh = _fetchFresh(base, campus: campus, query: query);
+    if (saved == null || saved.live(now).isEmpty) {
+      return await fresh ?? saved ?? BenefitHubFeed.failedEmpty;
+    }
+
+    var slow = false;
+    final feed = await fresh.timeout(slowAfter, onTimeout: () {
+      slow = true;
+      return null;
+    });
+    if (slow) {
+      // 요청은 그대로 두고, 늦게라도 오면 화면을 새 목록으로 바꾼다. 끝내 실패하면 저장본이 남는다.
+      unawaited(fresh.then((late) {
+        if (late != null) onUpdate?.call(late);
+      }));
+    }
+    return feed ?? saved;
+  }
+
+  /// 새로 받아 저장까지 한다. 던지지 않고, 못 받으면 null.
+  Future<BenefitHubFeed?> _fetchFresh(Map<String, String> base,
+      {required String? campus, required String query}) async {
     try {
       final merged = await fetchAll(base);
       final feed = BenefitHubFeed.fromJson(merged);
@@ -169,11 +200,7 @@ class HubApiSource implements BenefitHubSource {
       return feed;
     } catch (e) {
       debugPrint('[BenefitHub] load failed: $e');
-      if (snap != null && snap.campus == campus) {
-        // 마감 지난 혜택은 feed.live() 가 오늘 날짜로 다시 걸러 낸다.
-        return BenefitHubFeed.fromJson(snap.json).copyWith(savedAt: snap.savedAt);
-      }
-      return BenefitHubFeed.failedEmpty;
+      return null;
     }
   }
 
@@ -189,6 +216,9 @@ class HubApiSource implements BenefitHubSource {
       var restarted = false;
       for (var page = 0; page < maxPages; page++) {
         final r = await _fetchPage({...base, 'limit': '$pageSize', 'offset': '$offset'});
+        final list = r['items'];
+        // 모양이 틀린 응답으로 저장해 둔 목록을 덮어쓰지 않게 여기서 멈춘다.
+        if (list is! List) throw const FormatException('hub app items: no items');
         final synced = r['synced_at'];
         if (head != null && synced != stamp && restarts < maxRestarts) {
           restarts++;
@@ -197,7 +227,7 @@ class HubApiSource implements BenefitHubSource {
         }
         head ??= r;
         stamp ??= synced;
-        items.addAll((r['items'] as List?) ?? const []);
+        items.addAll(list);
         final next = r['next_offset'];
         final nextOffset = next is int ? next : int.tryParse('${next ?? ''}');
         // 끝(null)이거나 앞으로 안 가면 멈춘다

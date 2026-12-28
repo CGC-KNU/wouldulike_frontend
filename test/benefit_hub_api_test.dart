@@ -146,7 +146,23 @@ void main() {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       expect(c.outUrl, 'https://play.google.com/store/apps/details?id=x');
       expect(d.outUrl, 'https://example.com/src/d', reason: '안드로이드에 iOS 스토어를 열지 않는다');
+      expect(d.ctaLabel, '상세 보기');
+      expect(d.receivesDirectly, isFalse);
+      expect(c.ctaLabel, '앱에서 받기');
       debugDefaultTargetPlatformOverride = null;
+    });
+
+    test('대상 「원문에 없음」은 빈칸, 열리는 시각은 앞으로 올 때만', () {
+      final f = BenefitHubFeed.fromJson(page([
+        {...item('a'), 'audience': '원문에 없음', 'opens_at': '2026-12-23 11:00'},
+        {...item('b'), 'audience': '누구나(조건은 원문에 없음)', 'opens_at': '2026-12-23 09:00'},
+        {...item('c'), 'opens_at': null},
+      ]));
+      final [a, b, c] = f.items;
+      expect(a.audience, isNull);
+      expect(b.audience, '누구나(조건은 원문에 없음)');
+      expect([a, b, c].map((e) => e.opensLater(today)), [true, false, false]);
+      expect(a.opensLater(DateTime(2026, 12, 23, 11)), isFalse);
     });
 
     test('묶음은 허브 차례 그대로, 0 건은 숨김 · 묶음 안 순서도 그대로', () {
@@ -249,6 +265,64 @@ void main() {
       final other = await src.load(campus: '계명대');
       expect(other.failed, isTrue, reason: '다른 학교 목록은 보이지 않는다');
       expect(other.items, isEmpty);
+    });
+
+    testWidgets('5초 넘게 답이 없으면 저장본 먼저, 늦게 온 새 목록은 onUpdate 로', (tester) async {
+      final cache = MemCache()
+        ..snap = HubFeedSnapshot(
+            json: page([item('old', until: null)]), savedAt: DateTime(2026, 12, 23, 7), campus: '경북대');
+      final src = HubApiSource(
+        cache: cache,
+        location: () async => null,
+        clock: () => today,
+        fetchPage: (q) => Future.delayed(const Duration(seconds: 8), () => page([item('new')])),
+      );
+      BenefitHubFeed? first, late;
+      src.load(campus: '경북대', onUpdate: (f) => late = f).then((f) => first = f);
+      await tester.pump(const Duration(seconds: 4));
+      expect(first, isNull);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(first!.fromCache, isTrue);
+      expect(first!.items.single.id, 'old');
+      expect(late, isNull);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump();
+      expect(late!.items.single.id, 'new');
+      expect(late!.fromCache, isFalse);
+      expect((cache.snap!.json['items'] as List).single['id'], 'new');
+    });
+
+    testWidgets('저장본이 없으면 5초가 지나도 기다린다', (tester) async {
+      final src = HubApiSource(
+        cache: MemCache(),
+        location: () async => null,
+        clock: () => today,
+        fetchPage: (q) => Future.delayed(const Duration(seconds: 8), () => page([item('new')])),
+      );
+      BenefitHubFeed? first;
+      src.load(campus: '경북대').then((f) => first = f);
+      await tester.pump(const Duration(seconds: 6));
+      expect(first, isNull);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(first!.items.single.id, 'new');
+    });
+
+    test('items 가 없는 응답은 저장본을 덮지 않는다', () async {
+      final kept = HubFeedSnapshot(
+          json: page([item('old', until: null)]), savedAt: DateTime(2026, 12, 23, 7), campus: '경북대');
+      final cache = MemCache()..snap = kept;
+      final src = HubApiSource(
+        cache: cache,
+        location: () async => null,
+        clock: () => today,
+        fetchPage: (q) async => {'detail': 'x'},
+      );
+      final feed = await src.load(campus: '경북대');
+      expect(feed.items.single.id, 'old');
+      expect(feed.fromCache, isTrue);
+      expect(cache.snap, same(kept));
     });
 
     test('같은 조건으로 10분 안이면 다시 받지 않는다', () async {

@@ -34,13 +34,16 @@ DateTime? damoaStartsLater(HubBenefit b, DateTime now) {
   return from.isAfter(today) ? from : null;
 }
 
-/// 기간 칩 한 개. 마감 3일 안 → 빨강 「오늘만」 · 「D-3」, 시작 전 → 파랑 「12/21부터」,
+/// 기간 칩 한 개. 마감 3일 안 → 빨강 「오늘만」 · 「D-3」, 시작 전 → 파랑 「12/21부터」 · 「곧 열림」,
 /// 그 밖 → 회색 「12/24까지」 · 「상시」. 기간을 모르면 칩 없음.
 BenefitTag? damoaPeriodTag(HubBenefit b, DateTime now) {
   if (damoaEnded(b, now)) return const BenefitTag('끝났어요');
   final starts = damoaStartsLater(b, now);
   if (starts != null) {
     return BenefitTag('${starts.month}/${starts.day}부터', tone: BenefitTagTone.student);
+  }
+  if (b.opensLater(now)) {
+    return const BenefitTag('곧 열림', tone: BenefitTagTone.student);
   }
   final badge = b.deadlineBadge(now);
   if (badge != null) return BenefitTag(badge, tone: BenefitTagTone.due);
@@ -813,14 +816,16 @@ class _DamoaDetailSheetState extends State<DamoaDetailSheet> {
     final ended = damoaEnded(b, now);
     final endedOn = b.deadline ?? b.applyUntil;
     // 시작 전 · 끝난 뒤에 잠그는 건 「받는」 버튼(앱 · 쿠폰)뿐. 원문 · 상세 · 이벤트 페이지는 읽을 수 있게 둔다.
-    final kind = b.cta?.kind;
-    final receives = kind == CtaKind.app || kind == CtaKind.coupon;
-    final locked = (starts != null || ended) && receives;
+    // 열리는 시각(opens_at)만 남았을 때도 잠그지 않는다 — 시트를 열어 둔 채 그 시각이 되면 바로 눌러야 한다.
+    final locked = (starts != null || ended) && b.receivesDirectly;
+    final opens = b.opensLater(now) ? b.opensAt : null;
     final why = ended && endedOn != null
         ? '${endedOn.month}/${endedOn.day}에 끝난 혜택이에요'
         : locked && starts != null
             ? '${starts.month}/${starts.day}부터 받을 수 있어요'
-            : null;
+            : opens != null
+                ? '${damoaStamp(opens)}에 열려요'
+                : null;
     final saved = _saves.contains(b.id);
     final out = b.outUrl;
     final source = b.sourceUrl;
