@@ -146,6 +146,8 @@ class _LiquidGlassBottomBarState extends State<LiquidGlassBottomBar>
         minimum: EdgeInsets.only(bottom: widget.bottomInset),
         child: Align(
           alignment: Alignment.bottomCenter,
+          // 안 적으면 화면 끝까지 늘어나서, 탭 화면의 짧은 안내(SnackBar)가 화면 위로 밀려나 보이지 않는다.
+          heightFactor: 1,
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: widget.maxWidth),
             child: FractionallySizedBox(
