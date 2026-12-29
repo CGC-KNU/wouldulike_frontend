@@ -16,6 +16,11 @@ class AnalyticsLogger {
       (setEnabled ?? FirebaseAnalytics.instance.setAnalyticsCollectionEnabled)(
           collectionAllowed && !isLab);
 
+  /// 테스트에서 어떤 값이 나가는지 본다. 앱에서는 늘 null.
+  @visibleForTesting
+  static void Function(String name, Map<String, Object> parameters)?
+      debugOnEvent;
+
   static int? _lastRestaurantDetailId;
   static String? _lastRestaurantDetailSource;
   static DateTime? _lastRestaurantDetailClosedAt;
@@ -78,6 +83,7 @@ class AnalyticsLogger {
     AnalyticsEvent event, {
     Map<String, Object?>? parameters,
   }) async {
+    debugOnEvent?.call(event.name, _sanitizeParameters(parameters) ?? const {});
     try {
       await FirebaseAnalytics.instance.logEvent(
         name: event.name,

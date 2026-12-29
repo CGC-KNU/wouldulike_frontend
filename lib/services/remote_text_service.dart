@@ -19,8 +19,6 @@ class RemoteText {
     'coupon_use_show_staff': '직원에게 이 화면을 보여주세요',
     'coupon_use_pin_label': '매장 PIN',
     'coupon_use_pin_help': 'PIN은 계산대 안내문에 있어요',
-    // 쿠폰을 쓸 때 "스탬프도 함께 적립"을 기본으로 켤지 (결정 7: 기본 꺼짐)
-    'coupon_use_with_stamp_default': false,
     // 홈 배너 자동 넘김 초 (0이면 자동 넘김 없음)
     'banner_autoplay_seconds': 5,
     // 홈 블록 순서 (쉼표로 구분). promo · mission · featured · restaurants · banner

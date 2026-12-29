@@ -163,7 +163,7 @@ void main() {
     expect(find.text('음료 1잔 무료'), findsOneWidget);
     expect(find.text('나중에 쓸게요'), findsOneWidget);
     expect(find.text('스탬프 0/3 · 계산하고 바로 적립'), findsOneWidget);
-    expect(find.text('직원이 PIN을 한 번만 누르면 같이 처리돼요'), findsOneWidget);
+    expect(find.text('직원이 PIN을 누르고 스탬프 개수를 골라요'), findsOneWidget);
   });
 
   UserCoupon heldCoupon() => UserCoupon(

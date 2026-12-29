@@ -36,6 +36,8 @@ void main() {
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
+    // 미리 불러오는 스탬프 현황 요청(5초 제한)을 흘려보낸다
+    await tester.pump(const Duration(seconds: 6));
   }
 
   testWidgets('전체 화면으로 열리고 직원 안내·매장 PIN·도움말을 보여준다', (tester) async {
@@ -49,21 +51,12 @@ void main() {
     expect(find.textContaining('관리자'), findsNothing);
   });
 
-  testWidgets('스탬프 동시 적립은 기본 꺼짐이고, 켜면 인원 버튼이 나온다', (tester) async {
-    await openScreen(tester);
+  testWidgets('PIN 화면에는 스탬프 개수를 고르는 곳이 없다 (QR 「스탬프도 찍기」로 와도)', (tester) async {
+    await openScreen(tester, withStamp: true);
 
-    final toggle = tester.widget<Switch>(find.byType(Switch));
-    expect(toggle.value, isFalse);
-    expect(find.text('몇 명이 함께 결제했나요?'), findsNothing);
-
-    await tester.tap(find.byType(Switch));
-    await tester.pumpAndSettle();
-
-    expect(find.text('몇 명이 함께 결제했나요?'), findsOneWidget);
-    expect(find.text('스탬프 1개가 함께 적립돼요.'), findsOneWidget);
-    await tester.tap(find.text('3명'));
-    await tester.pumpAndSettle();
-    expect(find.text('스탬프 3개가 함께 적립돼요.'), findsOneWidget);
+    expect(find.byType(Switch), findsNothing);
+    expect(find.textContaining('몇 명이'), findsNothing);
+    expect(find.textContaining('몇 개'), findsNothing);
   });
 
   testWidgets('숫자 패드를 누르면 PIN 칸이 채워지고 지우면 줄어든다', (tester) async {
@@ -77,12 +70,5 @@ void main() {
     await tester.tap(find.byIcon(Icons.backspace_outlined));
     await tester.pump();
     expect(find.text('•'), findsOneWidget);
-  });
-
-  testWidgets('QR 재방문 "쿠폰 쓰고 스탬프도 찍기"로 열면 스탬프 적립이 미리 켜져 있다', (tester) async {
-    await openScreen(tester, withStamp: true);
-
-    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
-    expect(find.text('몇 명이 함께 결제했나요?'), findsOneWidget);
   });
 }

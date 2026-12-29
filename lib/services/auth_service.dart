@@ -22,6 +22,17 @@ class ReloginRequiredException implements Exception {
       'ReloginRequiredException(message: $message, code: $code)';
 }
 
+/// 탈퇴한 지 7일이 안 된 계정이라 서버가 새 가입을 막았다(403 rejoin_restricted).
+class RejoinRestrictedException implements Exception {
+  const RejoinRestrictedException({this.rejoinDate});
+
+  /// 다시 가입할 수 있는 날(YYYY-MM-DD, 한국 날짜).
+  final String? rejoinDate;
+
+  @override
+  String toString() => 'RejoinRestrictedException(rejoinDate: $rejoinDate)';
+}
+
 class AuthService {
   static const String _baseUrl = ApiClient.baseUrl;
 
@@ -78,6 +89,13 @@ class AuthService {
         final reloginRequired = errorData?['relogin_required'] == true;
         final requiresReloginByCode = code == 'kakao_token_expired';
 
+        if (response.statusCode == 403 && code == 'rejoin_restricted') {
+          // 세션 흔적을 지워 둔다 — 남아 있으면 앱을 켤 때마다 자동 로그인을 다시 시도하다가,
+          // 7일이 지난 날 이용자가 누르지도 않았는데 새로 가입된다.
+          await _clearLoginSession(prefs, sessionRevision);
+          throw RejoinRestrictedException(
+              rejoinDate: errorData?['rejoin_date']?.toString());
+        }
         if (response.statusCode == 401 &&
             (reloginRequired || requiresReloginByCode)) {
           await _clearLoginSession(prefs, sessionRevision);
@@ -226,6 +244,13 @@ class AuthService {
           errorData = jsonDecode(response.body) as Map<String, dynamic>;
         } catch (_) {}
         final code = errorData?['code']?.toString();
+        if (response.statusCode == 403 && code == 'rejoin_restricted') {
+          // 세션 흔적을 지워 둔다 — 남아 있으면 앱을 켤 때마다 자동 로그인을 다시 시도하다가,
+          // 7일이 지난 날 이용자가 누르지도 않았는데 새로 가입된다.
+          await _clearLoginSession(prefs, sessionRevision);
+          throw RejoinRestrictedException(
+              rejoinDate: errorData?['rejoin_date']?.toString());
+        }
         if (response.statusCode == 401 &&
             (errorData?['relogin_required'] == true ||
                 code == 'apple_token_invalid')) {

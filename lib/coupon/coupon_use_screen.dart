@@ -421,6 +421,7 @@ class _StaffConfirmSheetState extends State<_StaffConfirmSheet> {
       AnalyticsEvents.couponRedeemAttempt,
       parameters: {
         AnalyticsEvents.paramCouponCode: widget.coupon.code,
+        AnalyticsEvents.paramCouponTypeCode: widget.coupon.couponTypeCode,
         AnalyticsEvents.paramRestaurantId: widget.restaurantId,
         AnalyticsEvents.paramCouponIssueSource:
             widget.coupon.couponIssueSource,
@@ -438,6 +439,7 @@ class _StaffConfirmSheetState extends State<_StaffConfirmSheet> {
         AnalyticsEvents.couponRedeemed,
         parameters: {
           AnalyticsEvents.paramCouponCode: widget.coupon.code,
+          AnalyticsEvents.paramCouponTypeCode: widget.coupon.couponTypeCode,
           AnalyticsEvents.paramRestaurantId: widget.restaurantId,
           AnalyticsEvents.paramRestaurantName:
               widget.coupon.benefit?.restaurantNameText ?? '',
@@ -451,6 +453,7 @@ class _StaffConfirmSheetState extends State<_StaffConfirmSheet> {
         AnalyticsEvents.couponRedeemFailed,
         parameters: {
           AnalyticsEvents.paramCouponCode: widget.coupon.code,
+          AnalyticsEvents.paramCouponTypeCode: widget.coupon.couponTypeCode,
           AnalyticsEvents.paramRestaurantId: widget.restaurantId,
           AnalyticsEvents.paramFailReason: result.failReason ?? 'unknown',
           AnalyticsEvents.paramCouponIssueSource:

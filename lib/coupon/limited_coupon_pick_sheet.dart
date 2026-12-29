@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:new1/config/analytics_events.dart';
@@ -5,6 +7,7 @@ import 'package:new1/data/campus_options.dart';
 import 'package:new1/onboarding/onboarding_style.dart';
 import 'package:new1/onboarding/widgets/restaurant_pick_list.dart';
 import 'package:new1/services/affiliate_service.dart';
+import 'package:new1/services/coupon_code_origin.dart';
 import 'package:new1/services/coupon_service.dart';
 import 'package:new1/widgets/short_screen.dart';
 import 'package:new1/utils/analytics_logger.dart';
@@ -233,20 +236,10 @@ class _LimitedCouponPickSheetState extends State<LimitedCouponPickSheet> {
       for (final coupon in result.issuedCoupons)
         if (coupon.code.isNotEmpty) coupon.code: coupon.restaurantId,
     };
-    for (final code in codes) {
-      final restaurantId =
-          restaurantByCode[code] ?? (ids.length == 1 ? ids.first : null);
-      AnalyticsLogger.logEvent(
-        AnalyticsEvents.couponClaim,
-        parameters: {
-          AnalyticsEvents.paramCouponCode: code,
-          if (restaurantId != null)
-            AnalyticsEvents.paramRestaurantId: restaurantId,
-          AnalyticsEvents.paramCouponTypeCode: offer.couponTypeCode,
-          AnalyticsEvents.paramSource: 'limited_coupon_sheet',
-        },
-      );
-    }
+    unawaited(_logClaims({
+      for (final code in codes)
+        code: restaurantByCode[code] ?? (ids.length == 1 ? ids.first : null),
+    }));
     Navigator.of(context).pop(
       LimitedCouponPickResult(
         claimed: true,
@@ -254,6 +247,29 @@ class _LimitedCouponPickSheetState extends State<LimitedCouponPickSheet> {
         title: offer.couponTypeTitle,
       ),
     );
+  }
+
+  /// 받은 쿠폰마다 매장과 함께 남긴다. 코드로 받은 쿠폰이면 어느 코드로, 어떤 링크로 왔는지도 싣는다.
+  Future<void> _logClaims(Map<String, int?> restaurantByCoupon) async {
+    final origin = offer.source == 'CODE'
+        ? await CouponCodeOrigin.find(offer.couponTypeCode)
+        : null;
+    for (final entry in restaurantByCoupon.entries) {
+      AnalyticsLogger.logEvent(
+        AnalyticsEvents.couponClaim,
+        parameters: {
+          AnalyticsEvents.paramCouponCode: entry.key,
+          if (entry.value != null)
+            AnalyticsEvents.paramRestaurantId: entry.value,
+          AnalyticsEvents.paramCouponTypeCode: offer.couponTypeCode,
+          AnalyticsEvents.paramSource: 'limited_coupon_sheet',
+          if (origin != null) ...{
+            AnalyticsEvents.paramEntryCode: origin.entryCode,
+            AnalyticsEvents.paramLinkSource: origin.linkSource,
+          },
+        },
+      );
+    }
   }
 
   Future<void> _checkResult() async {

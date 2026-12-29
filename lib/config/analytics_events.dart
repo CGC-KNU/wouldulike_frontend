@@ -27,6 +27,12 @@ class AnalyticsEvents {
   static const AnalyticsEvent partnerModeEntryTry = AnalyticsEvent._('partner_mode_entry_try');
   /// 파트너 모드 로그인(매장 PIN). result: success / wrongPin / locked / blocked / failed.
   static const AnalyticsEvent partnerPinLogin = AnalyticsEvent._('partner_pin_login');
+  /// 회원 탈퇴가 끝난 순간. withdraw_reason: 고른 이유 코드, 안 골랐으면 none.
+  static const AnalyticsEvent accountWithdraw = AnalyticsEvent._('account_withdraw');
+
+  /// 약관 · 광고 수신 동의 저장. entry_point: signup · notice · owner · my, result: success · error.
+  /// 무엇에 동의했는지는 서버에만 남긴다.
+  static const AnalyticsEvent consentSave = AnalyticsEvent._('consent_save');
   static const AnalyticsEvent partnerRequestFailed = AnalyticsEvent._('partner_request_failed');
   static const AnalyticsEvent partnerReportOpenFailed = AnalyticsEvent._('partner_report_open_failed');
   /// 화면에 에러가 나갔다(1210 에러 화면 통일). screen · kind(offline/server/auth/serverMessage/external) ·
@@ -34,6 +40,24 @@ class AnalyticsEvents {
   static const AnalyticsEvent appError = AnalyticsEvent._('app_error');
 
   // ========== 이벤트명 ==========
+  // ----- 혜택 탭(왼쪽 탭, 준비 단계 · BENEFIT_TAB 빌드에서만) -----
+  /// 혜택 탭 카드 · 줄을 누름. benefit_id · benefit_origin(council/brand/public) · list_name(섹션) · position.
+  static const AnalyticsEvent benefitCardClick = AnalyticsEvent._('benefit_card_click');
+  /// 다모아 카드 · 줄 노출(절반 이상 1초, 세션에 한 번). 추천 · 묶음 · 우리 매장(benefit_origin=store).
+  static const AnalyticsEvent benefitImpression = AnalyticsEvent._('benefit_impression');
+  /// 다모아 카테고리 칩. benefit_group(전체는 all).
+  static const AnalyticsEvent benefitGroupSelect = AnalyticsEvent._('benefit_group_select');
+  /// 다모아 목록을 못 받아 「다시 시도」를 누름.
+  static const AnalyticsEvent benefitRetry = AnalyticsEvent._('benefit_retry');
+  /// 받기 ↗ — 외부 사이트로 보냄. 방학 베타에서 클릭이 많은 수집처만 남기는 근거(목업 ② 4번).
+  static const AnalyticsEvent benefitOutlink = AnalyticsEvent._('benefit_outlink');
+  /// 단과대 고르기 시트를 닫음. result: saved / later, college.
+  static const AnalyticsEvent benefitCollegeSelect = AnalyticsEvent._('benefit_college_select');
+  /// 다모아 하트(찜) — action: add / remove. 찜한 혜택은 기기에만 있어 찜 수는 이 이벤트로만 센다.
+  static const AnalyticsEvent benefitSaveToggle = AnalyticsEvent._('benefit_save_toggle');
+  static const AnalyticsEvent benefitCalendarOpen = AnalyticsEvent._('benefit_calendar_open');
+  /// 로그인 전 둘러보기에서 로그인하러 감. entry_point: signup_card / damoa / tab_home / tab_my.
+  static const AnalyticsEvent benefitGuestLogin = AnalyticsEvent._('benefit_guest_login');
   static const AnalyticsEvent couponRedeemed = AnalyticsEvent._('coupon_redeemed');
   /// 쿠폰 발급 (전환율 계산용: restaurant_id, coupon_issue_source)
   ///
@@ -122,7 +146,7 @@ class AnalyticsEvents {
   static const AnalyticsEvent qrEntryShown = AnalyticsEvent._('qr_entry_shown');
   /// 분기 시트에서 고른 행동 (action: use_coupon · add_stamp · later · view_store)
   static const AnalyticsEvent qrEntryAction = AnalyticsEvent._('qr_entry_action');
-  /// 쿠폰 사용 완료 화면의 "스탬프도 찍을까요?" 선택 (action: add_stamp · skip)
+  /// 쿠폰 PIN 다음 "스탬프 몇 개 찍을까요?" 선택 (action: add_stamp · skip, count: 고른 개수)
   static const AnalyticsEvent couponDoneStampPrompt = AnalyticsEvent._('coupon_done_stamp_prompt');
   /// 쿠폰·스탬프 직후 한 줄 만족도 시트가 열림 (trigger: coupon · stamp, 1214)
   static const AnalyticsEvent visitFeedbackShown = AnalyticsEvent._('visit_feedback_shown');
@@ -236,6 +260,20 @@ class AnalyticsEvents {
   static const String paramExitType = 'exit_type';
   static const String paramCta = 'cta';
   static const String paramSource = 'source';
+  /// 혜택 탭 항목 id (세틀라이트 허브 항목)
+  static const String paramBenefitId = 'benefit_id';
+  /// council · brand · public
+  static const String paramBenefitOrigin = 'benefit_origin';
+  /// 다모아 묶음 키(허브 group: food · cafe · cvs …)
+  static const String paramBenefitGroup = 'benefit_group';
+  /// 다모아 주 버튼 종류(허브 cta.kind: app · coupon · detail · event · source · none)
+  static const String paramCtaKind = 'cta_kind';
+  /// 다모아 가까운 매장 상태(near · none · unknown · na)
+  static const String paramStoreState = 'store_state';
+  /// 다모아에서 밖으로 나간 버튼(cta · source · calendar)
+  static const String paramButton = 'button';
+  /// 단과대 이름(혜택 탭 학생회 제휴)
+  static const String paramCollege = 'college';
   static const String paramPrevRestaurantId = 'prev_restaurant_id';
   static const String paramPrevSource = 'prev_source';
   /// 쿠폰 사용 시 발급 경로 (기획전 쿠폰 처리량 분석용, campaign_code 우선)
@@ -260,10 +298,9 @@ class AnalyticsEvents {
   // ===== 결과 · 실패 =====
   /// 실패 사유 (insufficient_points · network 등)
   static const String paramFailReason = 'fail_reason';
-  /// 쿠폰 사용 시 스탬프 동시 적립 선택 여부 (coupon_redeem_attempt)
-  static const String paramWithStamp = 'with_stamp';
   /// 처리 결과 (success · cancelled · error 등)
   static const String paramResult = 'result';
+  static const String paramWithdrawReason = 'withdraw_reason';
 
   // ===== 로그인 =====
   static const String paramMethod = 'method';
@@ -291,6 +328,10 @@ class AnalyticsEvents {
   /// 링크 자체에 붙은 출처 표기 (src=qr · share 등, 없으면 none).
   /// 앱에 들어온 통로(source)와 다르다 — 같은 QR도 link_stream·initial_link 로 들어온다.
   static const String paramLinkSource = 'link_source';
+  /// 사용자가 넣은 학생회·이벤트 쿠폰 코드 (coupon_claim) — 어느 게시물에서 왔는지 가른다.
+  /// 친구 초대 코드는 개인에게 묶인 값이라 싣지 않는다.
+  /// 같은 이벤트의 link_source 는 code_link · code_qr · manual(직접 입력) · none(src 없는 링크).
+  static const String paramEntryCode = 'entry_code';
   /// 딥링크가 연 화면 (DeepLinkScreen 이름)
   static const String paramTargetScreen = 'target_screen';
 

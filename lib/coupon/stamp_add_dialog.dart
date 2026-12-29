@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:new1/coupon/pin_entry_widgets.dart';
+import 'package:new1/coupon/stamp_count_step.dart';
 import 'package:new1/services/app_config_service.dart';
 import 'package:new1/services/remote_text_service.dart';
 
 const Color _stampCta = Color(0xFF312E81);
 
-/// 스탬프 적립 창에서 고른 개수와 매장 PIN.
+/// 스탬프 적립 창에서 직원이 누른 매장 PIN과 개수.
 class StampAddRequest {
   const StampAddRequest({
     required this.pin,
@@ -20,7 +21,8 @@ class StampAddRequest {
 
 /// 매장 상세·지갑 스탬프 탭·QR 시트가 같이 쓰는 스탬프 적립 화면.
 /// 쿠폰 사용 화면과 같은 디자인(티켓 카드 + 매장 PIN 칸 + 하단 숫자 패드)이다.
-/// 직원이 PIN을 모두 누르면 개수와 함께 돌려주고, 닫으면 null.
+/// 직원이 매장 PIN을 누른 다음 개수를 고르면 함께 돌려주고, 닫으면 null.
+/// PIN이 맞는지는 적립 요청 때 서버가 확인한다.
 Future<StampAddRequest?> showStampAddDialog(
   BuildContext context, {
   String? restaurantName,
@@ -44,7 +46,7 @@ class StampAddScreen extends StatefulWidget {
 
 class _StampAddScreenState extends State<StampAddScreen> {
   String _pin = '';
-  int _count = 1;
+  bool _pickingCount = false;
 
   int get _pinLength => AppConfigService.pinLength;
 
@@ -53,7 +55,7 @@ class _StampAddScreenState extends State<StampAddScreen> {
     HapticFeedback.selectionClick();
     setState(() => _pin += d);
     if (_pin.length == _pinLength) {
-      Navigator.of(context).pop(StampAddRequest(pin: _pin, count: _count));
+      setState(() => _pickingCount = true);
     }
   }
 
@@ -85,25 +87,24 @@ class _StampAddScreenState extends State<StampAddScreen> {
           ),
         ),
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-              child: Column(
-                children: [
-                  _ticket(),
-                  if (AppConfigService.stampMaxPerScan > 1) ...[
-                    const SizedBox(height: 18),
-                    _countSection(),
-                  ],
-                ],
-              ),
+      body: _pickingCount
+          ? StampCountStep(
+              restaurantName: widget.restaurantName,
+              checkedLabel: 'PIN 입력 완료',
+              onConfirm: (count) => Navigator.of(context)
+                  .pop(StampAddRequest(pin: _pin, count: count)),
+            )
+          : Column(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                    child: _ticket(),
+                  ),
+                ),
+                PinKeypad(onDigit: _onDigit, onBackspace: _onBackspace),
+              ],
             ),
-          ),
-          PinKeypad(onDigit: _onDigit, onBackspace: _onBackspace),
-        ],
-      ),
     );
   }
 
@@ -137,10 +138,10 @@ class _StampAddScreenState extends State<StampAddScreen> {
               ),
             ),
           const SizedBox(height: 6),
-          Text(
-            '스탬프 $_count개 적립',
+          const Text(
+            '스탬프 찍기',
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'Pretendard',
               fontSize: 26,
               fontWeight: FontWeight.w800,
@@ -151,7 +152,7 @@ class _StampAddScreenState extends State<StampAddScreen> {
           ),
           const SizedBox(height: 4),
           const Text(
-            '직원이 매장 PIN을 입력하면 적립돼요',
+            '직원이 매장 PIN을 누르고 개수를 골라요',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontFamily: 'Pretendard',
@@ -199,75 +200,6 @@ class _StampAddScreenState extends State<StampAddScreen> {
     );
   }
 
-  /// 쿠폰 사용 화면의 "몇 명이 함께 결제했나요?"와 같은 인원 버튼.
-  Widget _countSection() {
-    final max = AppConfigService.stampMaxPerScan;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(14, 14, 10, 6),
-      decoration: BoxDecoration(
-        color: PinEntryColors.lav,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            '몇 명이 함께 결제했나요?',
-            style: TextStyle(
-              fontFamily: 'Pretendard',
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              color: PinEntryColors.sub,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: List.generate(max, (i) {
-              final n = i + 1;
-              final selected = n == _count;
-              return Expanded(
-                child: Padding(
-                  padding: EdgeInsets.only(right: i == max - 1 ? 4 : 8),
-                  child: GestureDetector(
-                    onTap: () => setState(() => _count = n),
-                    child: Container(
-                      height: 40,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: selected ? PinEntryColors.primary : Colors.white,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        '$n명',
-                        style: TextStyle(
-                          fontFamily: 'Pretendard',
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: selected ? Colors.white : PinEntryColors.ink,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '스탬프 $_count개가 적립돼요.',
-            style: const TextStyle(
-              fontFamily: 'Pretendard',
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: PinEntryColors.primary,
-            ),
-          ),
-          const SizedBox(height: 8),
-        ],
-      ),
-    );
-  }
 }
 
 /// 적립 실패. 다시 시도를 고르면 true.

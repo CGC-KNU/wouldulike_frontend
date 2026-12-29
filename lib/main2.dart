@@ -8,7 +8,10 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import 'package:new1/map_home/map_home_screen.dart';
 import 'home.dart';
+import 'consent/consent_screens.dart';
+import 'consent/consent_service.dart';
 import 'my.dart';
+import 'popup/home_popups.dart';
 import 'package:new1/services/api_client.dart';
 import 'package:new1/services/deep_link_router.dart';
 import 'package:new1/services/deep_link_service.dart';
@@ -17,9 +20,21 @@ import 'package:new1/config/screen_ids.dart';
 import 'package:new1/utils/analytics_logger.dart';
 import 'package:new1/coupon/limited_coupon_offer_flow.dart';
 import 'package:new1/widgets/liquid_glass_bottom_bar.dart';
+import 'package:new1/benefit_hub/benefit_hub_source.dart';
 
 class MainAppScreen extends StatefulWidget {
-  const MainAppScreen({super.key, this.partnerAccess});
+  const MainAppScreen({
+    super.key,
+    this.partnerAccess,
+    this.autoEnterPartner = true,
+    this.signupGate,
+  });
+
+  /// 매장이 붙은 계정이면 열자마자 파트너 모드로 들어갈지.
+  final bool autoEnterPartner;
+
+  /// 학생용 가입(닉네임·학교)을 아직 안 한 사장님이면, 일반 모드를 처음 쓸 때 보여 줄 화면.
+  final Widget? signupGate;
 
   final PartnerAccessController? partnerAccess;
 
@@ -42,6 +57,11 @@ class _MainAppScreenState extends State<MainAppScreen>
   bool _enteringPartner = false;
   bool _partnerRouteOpen = false;
   bool _initializingMode = true;
+
+  /// 로그인된 채로 업데이트한 사장님에게 파트너 모드보다 먼저 받을 동의(2.7.1).
+  ConsentState? _ownerConsent;
+  Completer<void>? _ownerConsentDone;
+  bool _consentNoticeRunning = false;
   final _partnerShellKey = GlobalKey<PartnerShellState>();
   DeepLinkTarget? _queuedDeepLink;
   bool _handlingDeepLink = false;
@@ -89,7 +109,9 @@ class _MainAppScreenState extends State<MainAppScreen>
       final wasOpen = _partnerRouteOpen;
       _enteringPartner = false;
       _partnerRouteOpen = false;
-      if (mounted && (wasOpen || !_initializingMode)) {
+      if (mounted && wasOpen && widget.signupGate != null) {
+        _openSignupGate();
+      } else if (mounted && (wasOpen || !_initializingMode)) {
         // A cancelled link can supersede _initializeMode while this route is
         // open. Returning from partner mode must still finish initialization.
         setState(() => _initializingMode = false);
@@ -130,6 +152,19 @@ class _MainAppScreenState extends State<MainAppScreen>
     return result;
   }
 
+  bool _signupGateOpened = false;
+
+  /// 이 화면을 가입 화면으로 바꾼다. 로그아웃·탈퇴로 이미 걷힌 화면이면 아무것도 하지 않는다.
+  void _openSignupGate() {
+    final route = ModalRoute.of(context);
+    if (_signupGateOpened || route == null || !route.isActive) return;
+    _signupGateOpened = true;
+    Navigator.of(context).replace(
+      oldRoute: route,
+      newRoute: MaterialPageRoute<void>(builder: (_) => widget.signupGate!),
+    );
+  }
+
   Future<void> _waitForEntryTransition(ModalRoute<dynamic> route) async {
     final animation = route.animation;
     if (animation == null || animation.status == AnimationStatus.completed) {
@@ -162,29 +197,98 @@ class _MainAppScreenState extends State<MainAppScreen>
     // An explicit destination keeps its existing deep-link behavior. Otherwise
     // enter once per app screen; periodic checks must not undo a manual switch.
     // 붙은 매장 없이 '모든 매장 계정'(팀)만인 경우는 자동으로 들이지 않는다 — MY 에서 들어간다.
-    if (owner && pending == null && _partnerAccess.stores.isNotEmpty) {
+    if (owner &&
+        widget.autoEnterPartner &&
+        (pending == null || widget.signupGate != null) &&
+        _partnerAccess.stores.isNotEmpty) {
+      final consent = await ConsentService.pending();
+      if (!mounted || navigation != _navigationGeneration) return;
+      if (consent != null) {
+        await _askOwnerConsent(consent);
+        if (!mounted || navigation != _navigationGeneration) return;
+      }
       await _enterPartner(revalidate: false);
     }
     if (!mounted || navigation != _navigationGeneration) return;
+    if (widget.signupGate != null) return _openSignupGate();
     setState(() => _initializingMode = false);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || navigation != _navigationGeneration) return;
       _logTabView(_selectedIndex);
-      if (pending != null) await _openDeepLink(pending);
+      if (pending != null) {
+        // 링크로 연 매장 상세가 안내 창을 가리지 않게 먼저 묻는다.
+        await _presentConsentNotice();
+        if (!mounted || navigation != _navigationGeneration) return;
+        // 안내 창에서 로그아웃했다 — 이 화면은 이미 걷혔고, 열면 로그인 화면 위에 겹친다.
+        if (ModalRoute.of(context)?.isActive != true) return;
+        await _openDeepLink(pending);
+      }
       _presentGeneralOffers();
     });
   }
 
+  Future<void> _askOwnerConsent(ConsentState state) {
+    final done = _ownerConsentDone = Completer<void>();
+    setState(() => _ownerConsent = state);
+    return done.future;
+  }
+
+  void _finishOwnerConsent() {
+    setState(() => _ownerConsent = null);
+    _ownerConsentDone?.complete();
+    _ownerConsentDone = null;
+  }
+
+  /// 아직 동의하지 않은 기존 회원에게 안내 창을 띄운다. 띄웠으면 true.
+  Future<bool> _presentConsentNotice() async {
+    if (_consentNoticeRunning) return true;
+    if (ConsentService.settled) return false;
+    _consentNoticeRunning = true;
+    try {
+      final state = await ConsentService.pending();
+      if (state == null ||
+          !mounted ||
+          _initializingMode ||
+          _partnerRouteOpen ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return false;
+      }
+      await showConsentNotice(context, state,
+          storeNames: [for (final s in _partnerAccess.stores) s.name]);
+      return true;
+    } finally {
+      _consentNoticeRunning = false;
+    }
+  }
+
   void _presentGeneralOffers() {
     if (!mounted || _initializingMode || _partnerRouteOpen) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // 안내 창을 띄운 직후에는 홈 팝업을 겹쳐 띄우지 않는다.
+      if (await _presentConsentNotice()) return;
       if (mounted &&
           !_initializingMode &&
           !_partnerRouteOpen &&
           ModalRoute.of(context)?.isCurrent == true) {
-        LimitedCouponOfferFlow.maybePresent(context);
+        unawaited(_presentNoticeThenOffers());
       }
     });
+  }
+
+  /// 약관 안내 → 쿠폰 안내 순서. 한 번에 하나만 띄운다.
+  Future<void> _presentNoticeThenOffers() async {
+    bool isFree() =>
+        mounted &&
+        !_initializingMode &&
+        !_partnerRouteOpen &&
+        ModalRoute.of(context)?.isCurrent == true;
+    if (_selectedIndex == AppTab.home &&
+        await PolicyNoticeFlow.maybePresent(context,
+            canShow: () => isFree() && _selectedIndex == AppTab.home)) {
+      return;
+    }
+    if (!mounted || !isFree()) return;
+    LimitedCouponOfferFlow.maybePresent(context);
   }
 
   StreamSubscription<int>? _deepLinkTabSub;
@@ -352,7 +456,11 @@ class _MainAppScreenState extends State<MainAppScreen>
         // 파트너 모드 스위치는 이벤트 탭이 아니라 지도 홈 로고 줄 오른쪽에 있다.
         return const HomeContent();
       case AppTab.my:
-        return MyScreen(onTryPartnerMode: _tryEnterPartner);
+        return MyScreen(
+          onTryPartnerMode: _tryEnterPartner,
+          isPartner: _partnerAccess.isOwner,
+          partnerStores: _partnerAccess.stores,
+        );
       default:
         return const SizedBox.shrink();
     }
@@ -405,6 +513,14 @@ class _MainAppScreenState extends State<MainAppScreen>
   @override
   Widget build(BuildContext context) {
     if (_initializingMode) {
+      final consent = _ownerConsent;
+      if (consent != null) {
+        return OwnerConsentScreen(
+          state: consent,
+          onDone: _finishOwnerConsent,
+          storeNames: [for (final s in _partnerAccess.stores) s.name],
+        );
+      }
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     // 선택된 탭: 기존 남색 유지, 미선택 탭: 좀 더 투명하게 표시
@@ -434,16 +550,19 @@ class _MainAppScreenState extends State<MainAppScreen>
         // 탭이 셋이라 좌우 폭을 줄였다.
         widthFactor: 0.72,
         maxWidth: 400,
-        tabs: const [
+        tabs: [
+          // 혜택 탭(준비 단계): 켜졌을 때만 이름과 아이콘이 바뀐다. tab_name 은 'event' 그대로(지표 연속).
           LiquidGlassTab(
-            label: '이벤트',
-            assetPath: 'assets/images/nav_event.svg',
+            label: BenefitTab.enabled ? BenefitTab.label : '이벤트',
+            assetPath: BenefitTab.enabled
+                ? BenefitTab.iconAsset
+                : 'assets/images/nav_event.svg',
           ),
-          LiquidGlassTab(
+          const LiquidGlassTab(
             label: '홈',
             assetPath: 'assets/images/nav_map.svg',
           ),
-          LiquidGlassTab(
+          const LiquidGlassTab(
             label: 'MY',
             assetPath: 'assets/images/my.svg',
           ),

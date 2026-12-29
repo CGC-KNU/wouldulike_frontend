@@ -2,25 +2,28 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:kakao_flutter_sdk_user/kakao_flutter_sdk_user.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'account/rejoin.dart';
+import 'account/social_sign_in.dart';
 import 'config/analytics_events.dart';
 import 'onboarding/onboarding_prefs.dart';
 import 'onboarding/onboarding_style.dart';
 import 'services/auth_service.dart';
-import 'services/api_client.dart';
 import 'services/coupon_service.dart';
+import 'partner/owner_login_entry.dart';
+import 'benefit_hub/benefit_hub_source.dart';
+import 'benefit_hub/guest_main_screen.dart';
 import 'utils/analytics_logger.dart';
 import 'errors/app_error.dart';
 import 'errors/error_views.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.signIn = const SocialSignIn()});
+
+  final SocialSignIn signIn;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -83,6 +86,28 @@ class _LoginScreenState extends State<LoginScreen> {
     _isDialogOpen = false;
   }
 
+  /// 「지금은 괜찮아요」. 예전엔 '/main'(스플래시)로 갔다가 토큰이 없어 다시 로그인 화면이 떠
+  /// 막다른 길이었다. 혜택 탭 빌드에서는 로그인 전 둘러보기(혜택 탭만)로 들어간다.
+  void _skipLogin() {
+    if (!BenefitTab.enabled) {
+      Navigator.pushReplacementNamed(context, '/main');
+      return;
+    }
+    final args = ModalRoute.of(context)?.settings.arguments;
+    final redirect = args is Map ? args['redirect'] : null;
+    if (redirect is String &&
+        redirect.startsWith(GuestMainScreen.entryPrefix) &&
+        Navigator.of(context).canPop()) {
+      // 둘러보기에서 로그인하러 왔다가 돌아가는 길.
+      Navigator.of(context).pop();
+      return;
+    }
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const GuestMainScreen()),
+      (route) => false,
+    );
+  }
+
   /// 로그인 게이트 이벤트. 첫 쿠폰 구간에서 넘어온 경우 조인 키를 함께 실어
   /// 온보딩 → 로그인 → 쿠폰 수령의 단계별 이탈을 이어서 볼 수 있게 한다.
   Future<Map<String, Object?>> _authParams(String method) async {
@@ -101,119 +126,73 @@ class _LoginScreenState extends State<LoginScreen> {
     };
   }
 
-  Future<void> _loginWithKakao() async {
+  Future<void> _login(SocialProvider provider) async {
     setState(() => _isLoggingIn = true);
-    final authParams = await _authParams('kakao');
-    AnalyticsLogger.logEvent(AnalyticsEvents.loginStart, parameters: authParams);
+    final authParams = await _authParams(provider.name);
+    AnalyticsLogger.logEvent(AnalyticsEvents.loginStart,
+        parameters: authParams);
     try {
-      final talkInstalled = await isKakaoTalkInstalled();
-      debugPrint('[Kakao] isKakaoTalkInstalled: $talkInstalled');
-      OAuthToken token;
-
-      if (talkInstalled) {
-        try {
-          token = await UserApi.instance.loginWithKakaoTalk();
-          debugPrint('[Kakao] loginWithKakaoTalk success');
-        } catch (error) {
-          // 사용자가 권한 화면에서 취소한 경우
-          if (error is PlatformException && error.code == 'CANCELED') {
-            if (!mounted) return;
-            setState(() => _isLoggingIn = false);
-            _logLoginCompleted(authParams, 'cancelled');
-            await _showCanceledHelpDialog(talkInstalled: talkInstalled);
-            return;
-          }
-          // 기타 오류 시 계정(웹) 로그인으로 폴백
-          debugPrint('[Kakao] loginWithKakaoTalk failed: $error');
-          token = await UserApi.instance.loginWithKakaoAccount();
-          debugPrint('[Kakao] loginWithKakaoAccount fallback success');
-        }
-      } else {
-        try {
-          token = await UserApi.instance.loginWithKakaoAccount();
-          debugPrint(
-              '[Kakao] loginWithKakaoAccount success (talk not installed)');
-        } on PlatformException catch (e) {
-          if (e.code == 'CANCELED') {
-            if (!mounted) return;
-            setState(() => _isLoggingIn = false);
-            _logLoginCompleted(authParams, 'cancelled');
-            await _showCanceledHelpDialog(talkInstalled: false);
-            return;
-          }
-          rethrow;
-        }
-      }
-
-      final prefs = await SharedPreferences.getInstance();
-      final guestUuid = prefs.getString('user_uuid');
-      final data = await AuthService.loginWithKakao(
-        token.accessToken,
-        guestUuid: guestUuid,
-      );
-
-      // 로그인 후 토큰 갱신 타이머 설정
-      try {
-        await ApiClient.scheduleTokenRefresh();
-      } catch (e) {
-        // 타이머 설정 실패는 조용히 처리
-        debugPrint('[LoginScreen] Failed to schedule token refresh: $e');
-      }
-
-      _logLoginCompleted(
-        authParams,
-        'success',
-        isNewUser: data['is_new'],
-      );
-
+      final data = await widget.signIn.signIn(provider);
+      _logLoginCompleted(authParams, 'success', isNewUser: data['is_new']);
       if (!mounted) return;
       setState(() => _isLoggingIn = false);
-      // 로그인 진입 경로에 따라 후처리를 다르게 수행한다.
-      final route = ModalRoute.of(context);
-      final args = route?.settings.arguments;
-      String? redirect;
-      if (args is Map) {
-        final map = Map<String, dynamic>.from(args);
-        final value = map['redirect'];
-        if (value is String && value.isNotEmpty) {
-          redirect = value;
-        }
+      await _afterLogin(isNew: data['is_new'] == true);
+    } on SignInCancelled catch (e) {
+      _logLoginCompleted(authParams, 'cancelled');
+      if (!mounted) return;
+      setState(() => _isLoggingIn = false);
+      if (provider == SocialProvider.kakao) {
+        await _showCanceledHelpDialog(talkInstalled: e.talkInstalled);
       }
-
-      if (data['is_new'] == true) {
-        await OnboardingPrefs.pushLocalRewardFlagsForNewAccount();
-      }
-      if (redirect == 'coupon_list') {
-        // 쿠폰 리스트에서 진입한 경우:
-        // 로그인 직후 쿠폰 목록을 미리 불러와서 함께 돌려준다.
-        List<UserCoupon>? coupons;
-        try {
-          coupons = await CouponService.fetchMyCoupons();
-        } catch (_) {
-          // 쿠폰 동기화 실패는 로그인 성공 자체를 막지 않는다.
-        }
-        await OnboardingPrefs.pullFromServer();
-        Navigator.of(context).pop(coupons ?? true);
-      } else if (redirect == 'session_expired') {
-        // 로그인 풀림 창에서 온 경우(1210): 보던 화면으로 돌아간다
-        await OnboardingPrefs.pullFromServer();
-        if (!mounted) return;
-        Navigator.of(context).pop(true);
-      } else {
-        // 일반 진입(앱 시작 등) 또는 재로그인: 스택을 비우고 메인 화면으로 이동
-        await OnboardingPrefs.pullFromServer();
-        Navigator.pushNamedAndRemoveUntil(context, '/main', (route) => false);
-      }
+    } on RejoinRestrictedException catch (e) {
+      _logLoginCompleted(authParams, 'rejoin_restricted');
+      if (!mounted) return;
+      setState(() => _isLoggingIn = false);
+      await showRejoinRestrictedDialog(context,
+          provider: provider.label, rejoinDate: e.rejoinDate);
     } catch (e) {
       _logLoginCompleted(authParams, 'error');
       if (!mounted) return;
       setState(() => _isLoggingIn = false);
       // 화면에는 예외 내용을 쓰지 않는다 — 원인은 GA4 app_error 로(1210)
-      showErrorSnack(context, e,
+      showErrorSnack(
+          context,
+          e is SignInWithAppleAuthorizationException
+              ? const AppError(AppErrorKind.server)
+              : e,
           screen: 'auth.login',
-          subject: '카카오 로그인을 하지 못했어요',
-          text: e is ReloginRequiredException ? '세션이 만료되어 다시 로그인이 필요해요.' : null);
-      debugPrint('[Kakao] login error: $e');
+          subject: '${provider.label} 로그인을 하지 못했어요',
+          text: e is ReloginRequiredException
+              ? '세션이 만료되어 다시 로그인이 필요해요.'
+              : null);
+      debugPrint('[Login] ${provider.name} error: $e');
+    }
+  }
+
+  /// 로그인 진입 경로에 따라 후처리를 다르게 한다.
+  Future<void> _afterLogin({required bool isNew}) async {
+    final args = ModalRoute.of(context)?.settings.arguments;
+    final redirect = args is Map ? args['redirect'] : null;
+    if (isNew) await OnboardingPrefs.pushLocalRewardFlagsForNewAccount();
+    List<UserCoupon>? coupons;
+    if (redirect == 'coupon_list') {
+      // 쿠폰 리스트에서 온 경우: 쿠폰 목록을 미리 불러와 함께 돌려준다.
+      try {
+        coupons = await CouponService.fetchMyCoupons();
+      } catch (_) {
+        // 쿠폰 동기화 실패는 로그인 성공 자체를 막지 않는다.
+      }
+    }
+    await OnboardingPrefs.pullFromServer();
+    if (!mounted) return;
+    if (redirect == 'coupon_list') {
+      Navigator.of(context).pop(coupons ?? true);
+    } else if (redirect == 'session_expired') {
+      // 로그인 풀림 창에서 온 경우(1210): 보던 화면으로 돌아간다
+      Navigator.of(context).pop(true);
+    } else {
+      // 일반 진입(앱 시작 등) 또는 재로그인: 스택을 비우고 메인 화면으로 이동
+      Navigator.pushNamedAndRemoveUntil(context, '/main', (route) => false);
     }
   }
 
@@ -234,79 +213,6 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Future<void> _loginWithApple() async {
-    setState(() => _isLoggingIn = true);
-    try {
-      final credential = await SignInWithApple.getAppleIDCredential(
-        scopes: [
-          AppleIDAuthorizationScopes.email,
-          AppleIDAuthorizationScopes.fullName,
-        ],
-      );
-      final prefs = await SharedPreferences.getInstance();
-      final guestUuid = prefs.getString('user_uuid');
-      final data = await AuthService.loginWithApple(
-        credential.identityToken ?? '',
-        authorizationCode: credential.authorizationCode,
-        userIdentifier: credential.userIdentifier,
-        email: credential.email,
-        guestUuid: guestUuid,
-      );
-
-      try {
-        await ApiClient.scheduleTokenRefresh();
-      } catch (e) {
-        debugPrint('[LoginScreen] Failed to schedule token refresh: $e');
-      }
-
-      if (!mounted) return;
-      setState(() => _isLoggingIn = false);
-      final route = ModalRoute.of(context);
-      final args = route?.settings.arguments;
-      String? redirect;
-      if (args is Map) {
-        final map = Map<String, dynamic>.from(args);
-        final value = map['redirect'];
-        if (value is String && value.isNotEmpty) redirect = value;
-      }
-      if (data['is_new'] == true) {
-        await OnboardingPrefs.pushLocalRewardFlagsForNewAccount();
-      }
-      if (redirect == 'coupon_list') {
-        List<UserCoupon>? coupons;
-        try {
-          coupons = await CouponService.fetchMyCoupons();
-        } catch (_) {}
-        await OnboardingPrefs.pullFromServer();
-        Navigator.of(context).pop(coupons ?? true);
-      } else if (redirect == 'session_expired') {
-        await OnboardingPrefs.pullFromServer();
-        if (!mounted) return;
-        Navigator.of(context).pop(true);
-      } else {
-        await OnboardingPrefs.pullFromServer();
-        Navigator.pushNamedAndRemoveUntil(context, '/main', (route) => false);
-      }
-    } on SignInWithAppleAuthorizationException catch (e) {
-      if (!mounted) return;
-      setState(() => _isLoggingIn = false);
-      if (e.code == AuthorizationErrorCode.canceled) return;
-      showErrorSnack(context, const AppError(AppErrorKind.server),
-          screen: 'auth.login', subject: 'Apple 로그인을 하지 못했어요');
-    } on ReloginRequiredException {
-      if (!mounted) return;
-      setState(() => _isLoggingIn = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('세션이 만료되어 다시 로그인이 필요해요.')),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _isLoggingIn = false);
-      showErrorSnack(context, e, screen: 'auth.login', subject: 'Apple 로그인을 하지 못했어요');
-      debugPrint('[Apple] login error: $e');
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final screenHeight = MediaQuery.of(context).size.height;
@@ -314,11 +220,16 @@ class _LoginScreenState extends State<LoginScreen> {
     final bottomInset = MediaQuery.of(context).padding.bottom;
     final hasApple = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
     // 시트는 화면 높이의 34.4% 지만 버튼이 다 들어갈 높이보다 작아지지 않게 한다.
-    // (아이폰 듀오 바깥 화면 · 플립 바깥 화면처럼 키가 작으면 34.4% 로는 「지금은 괜찮아요」가 잘렸다.)
-    // 그래버 14 + 위 여백 + 카카오 54 + (간격 + Apple 54) + 간격 + 「지금은 괜찮아요」 48 + 여유 8
+    // (아이폰 듀오 바깥 화면 · 플립 바깥 화면처럼 키가 작으면 34.4% 로는 버튼이 잘린다.)
+    // 그래버 14 + 위 여백 24 + 카카오 54 + (간격 + Apple 54) + (다모아: 간격 + 「지금은 괜찮아요」 48) + 아래 여백 24
     final r = screenHeight / 844;
     final sheetContentHeight =
-        14 + 62 * r + 54 + (hasApple ? 12 * r + 54 : 0) + 17 * r + 48 + 8;
+        14 +
+            24 +
+            54 +
+            (hasApple ? 12 * r + 54 : 0) +
+            (BenefitTab.enabled ? 17 * r + 48 : 0) +
+            24;
     final sheetHeight = math.max(screenHeight * 0.344, sheetContentHeight);
     // 로고 칸은 원래처럼 시트 위로 4.4% 겹친다(시트가 커지면 그만큼 줄어든다).
     final logoBottom =
@@ -354,7 +265,8 @@ class _LoginScreenState extends State<LoginScreen> {
                   // - 영역을 더 크게 하려면: bottom 값을 줄이기 (예: 0.3)
                   // - 영역을 더 작게 하려면: bottom 값을 늘리기 (예: 0.4)
                   Positioned(
-                    top: 20, // 상단 여백: 0 = 화면 최상단부터 시작
+                    // 키가 작아 로고 칸이 줄면 오른쪽 위 「사장님 로그인」과 겹치지 않게 그 아래부터 쓴다.
+                    top: logoBottom > screenHeight * 0.3 ? 48 : 20,
                     left: 0,
                     right: 0,
                     bottom: logoBottom, // 기본은 화면 높이의 30%(시트와 4.4% 겹침)
@@ -477,7 +389,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                 borderRadius: BorderRadius.circular(2),
                               ),
                             ),
-                            SizedBox(height: 62 * (screenHeight / 844)),
+                            // 버튼 묶음은 시트 가운데에 둔다.
+                            const Spacer(),
 
                             // 2. 버튼의 높이
                             //    현재: 50px로 조정하여 텍스트가 잘리지 않도록 함
@@ -485,7 +398,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               width: double.infinity,
                               height: 54, // 온보딩 버튼 규격과 통일
                               child: ElevatedButton(
-                                onPressed: _loginWithKakao,
+                                onPressed: () => _login(SocialProvider.kakao),
                                 // 온보딩과 동일 규격(#FEE500 · radius 14 · 높이 54)
                                 style: OnboardingStyle.kakaoButton(),
                                 child: Row(
@@ -535,41 +448,48 @@ class _LoginScreenState extends State<LoginScreen> {
                             if (hasApple) ...[
                               SizedBox(height: 12 * (screenHeight / 844)),
                               SignInWithAppleButton(
-                                onPressed: _loginWithApple,
+                                onPressed: () => _login(SocialProvider.apple),
                                 height: 54,
                                 borderRadius: BorderRadius.circular(14),
                               ),
                             ],
-                            SizedBox(height: 17 * (screenHeight / 844)),
-                            GestureDetector(
-                              // 텍스트 line-height 때문에 글자가 박스 밖으로 밀려
-                              // 탭 영역과 어긋나던 문제 수정. 터치 영역 44pt 이상 확보.
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () {
-                                Navigator.pushReplacementNamed(
-                                    context, '/main');
-                              },
-                              child: Container(
-                                width: 168,
-                                height: 48,
-                                alignment: Alignment.center,
-                                child: const Text(
-                                  '지금은 괜찮아요',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: OnboardingStyle.muted,
-                                    fontSize: 16,
-                                    fontFamily: 'Pretendard',
-                                    fontWeight: FontWeight.w400,
-                                    letterSpacing: -0.50,
+                            // 다모아가 켜졌을 때만 — 로그인 없이 둘러보기로 간다. 꺼져 있으면 갈 곳이 없어 숨긴다(2.7.1).
+                            if (BenefitTab.enabled) ...[
+                              SizedBox(height: 17 * (screenHeight / 844)),
+                              GestureDetector(
+                                // 텍스트 line-height 때문에 글자가 박스 밖으로 밀려
+                                // 탭 영역과 어긋나던 문제 수정. 터치 영역 44pt 이상 확보.
+                                behavior: HitTestBehavior.opaque,
+                                onTap: _skipLogin,
+                                child: Container(
+                                  width: 168,
+                                  height: 48,
+                                  alignment: Alignment.center,
+                                  child: const Text(
+                                    '지금은 괜찮아요',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: OnboardingStyle.muted,
+                                      fontSize: 16,
+                                      fontFamily: 'Pretendard',
+                                      fontWeight: FontWeight.w400,
+                                      letterSpacing: -0.50,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
+                            ],
+                            const Spacer(),
                           ],
                         ),
                       ),
                     ),
+                  ),
+                  // 새 사장님이 매장을 처음 연결하는 길(12/19) — 로고 칸보다 위에 그려야 눌린다.
+                  const Positioned(
+                    top: 4,
+                    right: 12,
+                    child: OwnerLoginButton(color: Color(0xEBFFFFFF)),
                   ),
                 ],
               ),

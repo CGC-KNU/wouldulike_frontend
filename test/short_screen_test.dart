@@ -5,7 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:new1/benefit_hub/benefit_hub_source.dart';
 import 'package:new1/login_screen.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:new1/widgets/short_screen.dart';
 
 class _Device {
@@ -34,27 +36,41 @@ void _setDevice(WidgetTester tester, _Device d) {
 }
 
 void main() {
-  group('로그인 화면 — 「지금은 괜찮아요」가 화면 안에 다 보인다', () {
-    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-      for (final d in _devices) {
-        testWidgets('${platform.name} · ${d.name}', (tester) async {
-          _setDevice(tester, d);
-          debugDefaultTargetPlatformOverride = platform;
-          await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
-          await tester.pump();
-          debugDefaultTargetPlatformOverride = null;
+  for (final damoa in [false, true]) {
+    group('로그인 화면(다모아 ${damoa ? '켬' : '끔'}) — 버튼이 화면 안에 다 보인다', () {
+      for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+        for (final d in _devices) {
+          testWidgets('${platform.name} · ${d.name}', (tester) async {
+            BenefitTab.debugEnabled = damoa;
+            addTearDown(() => BenefitTab.debugEnabled = null);
+            _setDevice(tester, d);
+            debugDefaultTargetPlatformOverride = platform;
+            await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
+            await tester.pump();
+            debugDefaultTargetPlatformOverride = null;
 
-          expect(tester.takeException(), isNull);
-          final skip = find.text('지금은 괜찮아요');
-          expect(skip, findsOneWidget);
-          final rect = tester.getRect(skip);
-          expect(rect.bottom, lessThanOrEqualTo(d.height - d.bottom));
-          // 버튼이 다른 것에 가리지 않고 눌린다.
-          expect(skip.hitTestable(), findsOneWidget);
-        });
+            expect(tester.takeException(), isNull);
+            // 「지금은 괜찮아요」는 둘러볼 곳(다모아)이 켜졌을 때만 있다.
+            final skip = find.text('지금은 괜찮아요');
+            expect(skip, damoa ? findsOneWidget : findsNothing);
+            final buttons = [
+              if (damoa) skip,
+              find.byType(ElevatedButton),
+              if (platform == TargetPlatform.iOS)
+                find.byType(SignInWithAppleButton),
+            ];
+            for (final button in buttons) {
+              expect(button, findsOneWidget);
+              expect(tester.getRect(button).bottom,
+                  lessThanOrEqualTo(d.height - d.bottom));
+              // 버튼이 다른 것에 가리지 않고 눌린다.
+              expect(button.hitTestable(), findsOneWidget);
+            }
+          });
+        }
       }
-    }
-  });
+    });
+  }
 
   Widget pickScreen() => MaterialApp(
         home: Scaffold(
@@ -88,8 +104,7 @@ void main() {
         ),
       );
 
-  testWidgets('ShortScreenLayout — 넉넉하면 목록이 남는 자리를 채우고 스크롤 없음',
-      (tester) async {
+  testWidgets('ShortScreenLayout — 넉넉하면 목록이 남는 자리를 채우고 스크롤 없음', (tester) async {
     _setDevice(tester, _devices.first);
     await tester.pumpWidget(pickScreen());
     expect(tester.takeException(), isNull);
@@ -126,8 +141,7 @@ void main() {
         ),
       );
 
-  testWidgets('ScrollWhenShort — 넉넉하면 Spacer 로 버튼이 맨 아래에 붙는다',
-      (tester) async {
+  testWidgets('ScrollWhenShort — 넉넉하면 Spacer 로 버튼이 맨 아래에 붙는다', (tester) async {
     final d = _devices.first;
     _setDevice(tester, d);
     await tester.pumpWidget(doneScreen());

@@ -300,7 +300,7 @@ class QrEntrySheet extends StatelessWidget {
         ]),
         const SizedBox(height: 4),
         const Text(
-          '직원이 PIN을 한 번만 누르면 같이 처리돼요',
+          '직원이 PIN을 누르고 스탬프 개수를 골라요',
           style: TextStyle(
             fontFamily: 'Pretendard',
             fontSize: 12,

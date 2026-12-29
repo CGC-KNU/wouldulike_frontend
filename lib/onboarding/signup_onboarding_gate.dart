@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../consent/consent_screens.dart';
 import '../main2.dart';
 import '../profile_setup_screen.dart';
 import 'onboarding_prefs.dart';
@@ -17,10 +18,14 @@ class SignupOnboardingGate extends StatefulWidget {
     super.key,
     required this.profileIncomplete,
     this.initialProfile,
+    this.fromPartner = false,
   });
 
   final bool profileIncomplete;
   final Map<String, dynamic>? initialProfile;
+
+  /// 사장님이 파트너 모드에서 일반 모드로 나온 길 — 끝나고 파트너 모드로 되돌려 보내지 않는다.
+  final bool fromPartner;
 
   @override
   State<SignupOnboardingGate> createState() => _SignupOnboardingGateState();
@@ -56,10 +61,12 @@ class _SignupOnboardingGateState extends State<SignupOnboardingGate> {
   @override
   Widget build(BuildContext context) {
     if (_needsProfile) {
-      return ProfileSetupScreen(
-        initialProfile: widget.initialProfile,
-        isRequiredFlow: true,
-        onCompleted: _handleProfileCompleted,
+      return ConsentGate(
+        child: ProfileSetupScreen(
+          initialProfile: widget.initialProfile,
+          isRequiredFlow: true,
+          onCompleted: _handleProfileCompleted,
+        ),
       );
     }
     if (_showReward == null) {
@@ -77,6 +84,6 @@ class _SignupOnboardingGateState extends State<SignupOnboardingGate> {
         },
       );
     }
-    return const MainAppScreen();
+    return MainAppScreen(autoEnterPartner: !widget.fromPartner);
   }
 }

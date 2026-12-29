@@ -2853,6 +2853,7 @@ class AffiliateRestaurantDetailSheet extends StatefulWidget {
     required this.coupons,
     required this.requiresLogin,
     required this.source,
+    this.benefitId,
     required this.isFavorite,
     required this.onFavoriteChanged,
     this.initialStampStatus,
@@ -2865,6 +2866,9 @@ class AffiliateRestaurantDetailSheet extends StatefulWidget {
   final List<UserCoupon> coupons;
   final bool requiresLogin;
   final String source;
+
+  /// 다모아 혜택에서 들어왔을 때 그 혜택(계측용).
+  final String? benefitId;
   final bool isFavorite;
   final void Function(bool isFavorite) onFavoriteChanged;
   final StampStatus? initialStampStatus;
@@ -2986,6 +2990,8 @@ class _AffiliateRestaurantDetailSheetState
         AnalyticsEvents.paramRestaurantName: widget.restaurant.name,
         AnalyticsEvents.paramDetailSessionId: _detailSessionId,
         AnalyticsEvents.paramSource: widget.source,
+        if (widget.benefitId != null)
+          AnalyticsEvents.paramBenefitId: widget.benefitId,
         if (prev.restaurantId != null)
           AnalyticsEvents.paramPrevRestaurantId: prev.restaurantId,
         if (prev.source != null) AnalyticsEvents.paramPrevSource: prev.source,
@@ -3144,7 +3150,7 @@ class _AffiliateRestaurantDetailSheetState
         case QrEntryAction.useCoupon:
           if (coupon != null) await _handleRedeem(coupon);
         case QrEntryAction.useCouponWithStamp:
-          // 같은 PIN 한 번으로 쿠폰 사용 + 스탬프 적립 (스탬프 적립을 미리 켜 둔다)
+          // 같은 PIN 한 번으로 쿠폰 사용 + 스탬프 적립 (PIN 뒤에 직원이 개수를 고른다)
           if (coupon != null) await _handleRedeem(coupon, withStamp: true);
         case QrEntryAction.addStamp:
           await _handleAddStamp();
@@ -3329,8 +3335,9 @@ class _AffiliateRestaurantDetailSheetState
 
   Future<void> _applyStampAddSuccess(
     StampActionResult result,
-    int requestedCount,
-  ) async {
+    int requestedCount, {
+    bool showResult = true,
+  }) async {
     // result.status는 rewards, notes가 없으므로 재조회하여 전체 정보 갱신
     try {
       final fullStatus = await CouponService.fetchStampStatus(
@@ -3373,12 +3380,15 @@ class _AffiliateRestaurantDetailSheetState
     // 재조회가 0/0을 주면(비로그인·미운영) 리셋으로 오인해 "리워드 도착"이 뜬다.
     final cycleReset =
         (after?.boardLength ?? 0) > 0 && currentAfter < result.status.current;
-    await _showStampStampedDialog(
-      added: addedCount,
-      current: currentAfter,
-      total: after?.boardLength ?? result.status.target,
-      cycleReset: cycleReset,
-    );
+    // 쿠폰 사용 화면에서 찍은 스탬프는 그 화면의 사용 완료에서 이미 보여 줬다.
+    if (showResult) {
+      await _showStampStampedDialog(
+        added: addedCount,
+        current: currentAfter,
+        total: after?.boardLength ?? result.status.target,
+        cycleReset: cycleReset,
+      );
+    }
     final rewardCodesSet = <String>{
       ...result.rewardCouponCodes.where((code) => code.isNotEmpty),
     };
@@ -3552,17 +3562,11 @@ class _AffiliateRestaurantDetailSheetState
           await _applyStampAddSuccess(
             outcome.stampResult!,
             outcome.stampCount,
+            showResult: false,
           );
-        } else if (outcome.stampFailureText != null) {
-          if (outcome.stampResultUnknown) {
-            // 적립됐는지 모른다 — 판을 새로 불러와 보여 준다(다시 시도 없음).
-            await _loadStampStatus(showLoading: false, preferSingleApi: true);
-            if (!mounted) return;
-            await showStampResultUnknownDialog(
-                context, outcome.stampFailureText!);
-          } else {
-            await _showStampFailedDialog(outcome.stampFailureText!);
-          }
+        } else if (outcome.stampResultUnknown) {
+          // 적립됐는지 모른다 — 판을 새로 불러와 보여 준다(다시 시도 없음).
+          await _loadStampStatus(showLoading: false, preferSingleApi: true);
         }
         if (!mounted) return;
         await presentLimitedBonusIfAny(context, outcome.bonusCoupon);

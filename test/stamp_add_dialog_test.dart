@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:new1/coupon/pin_entry_widgets.dart';
 import 'package:new1/coupon/stamp_add_dialog.dart';
+import 'package:new1/coupon/stamp_count_step.dart';
 import 'package:new1/services/app_config_service.dart';
 
 void main() {
@@ -45,38 +46,43 @@ void main() {
     expect(find.byType(TextField), findsNothing);
   });
 
-  testWidgets('PIN을 모두 누르면 PIN과 개수를 돌려주고 닫힌다', (tester) async {
-    await open(tester);
-
-    final n = AppConfigService.pinLength;
-    for (var i = 0; i < n; i++) {
+  Future<void> typePin(WidgetTester tester) async {
+    for (var i = 0; i < AppConfigService.pinLength; i++) {
       await tester.tap(find.text('${(i % 9) + 1}'));
       await tester.pump();
     }
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('PIN을 누르기 전에는 개수를 고를 수 없다', (tester) async {
+    await open(tester);
+    expect(find.byType(StampCountStep), findsNothing);
+    expect(find.text('4개'), findsNothing);
+    expect(find.text('4명'), findsNothing);
+  });
+
+  testWidgets('PIN 다음에 개수 단계가 열리고, 고르기 전에는 닫히지 않는다', (tester) async {
+    await open(tester);
+    await typePin(tester);
+
+    expect(closed, isFalse);
+    expect(find.text('스탬프 몇 개 찍을까요?'), findsOneWidget);
+    // 미리 골라 둔 개수가 없다
+    await tester.tap(find.text('개수를 골라 주세요'));
+    await tester.pumpAndSettle();
+    expect(closed, isFalse);
+  });
+
+  testWidgets('고른 개수가 PIN과 함께 돌아온다', (tester) async {
+    await open(tester);
+    await typePin(tester);
+    await tester.tap(find.text('2개'));
+    await tester.pump();
+    await tester.tap(find.text('스탬프 2개 찍기'));
     await tester.pumpAndSettle();
 
     expect(closed, isTrue);
-    expect(result, isNotNull);
-    expect(result!.pin.length, n);
-    expect(result!.count, 1);
-  });
-
-  testWidgets('인원 버튼으로 고른 개수가 함께 돌아온다', (tester) async {
-    await open(tester);
-    if (AppConfigService.stampMaxPerScan < 2) return;
-
-    expect(find.text('몇 명이 함께 결제했나요?'), findsOneWidget);
-    await tester.tap(find.text('2명'));
-    await tester.pump();
-    expect(find.text('스탬프 2개 적립'), findsOneWidget);
-
-    final n = AppConfigService.pinLength;
-    for (var i = 0; i < n; i++) {
-      await tester.tap(find.text('${(i % 9) + 1}'));
-      await tester.pump();
-    }
-    await tester.pumpAndSettle();
-
+    expect(result!.pin.length, AppConfigService.pinLength);
     expect(result!.count, 2);
   });
 

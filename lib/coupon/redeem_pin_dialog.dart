@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:new1/config/analytics_events.dart';
 import 'package:new1/config/screen_ids.dart';
 import 'package:new1/coupon/pin_entry_widgets.dart';
+import 'package:new1/coupon/stamp_count_step.dart';
 import 'package:new1/coupon/store_select_field.dart';
 import 'package:new1/services/affiliate_service.dart'
     show AffiliateRestaurantSummary;
@@ -50,8 +51,9 @@ class CouponRedeemOutcome {
   }
 }
 
-/// 쿠폰 사용 확인 + (기본 선택) 스탬프 동시 적립.
-/// 적립 개수 UI는 스탬프만 적립하는 팝업과 같다.
+/// 쿠폰 사용: 직원이 매장 PIN → (스탬프가 있는 매장만) 직원이 스탬프 개수 → 사용 완료.
+///
+/// 개수는 PIN 뒤에만 고를 수 있다. 손님이 미리 고르던 때는 1개를 시키고 4개를 찍을 수 있었다(1228).
 Future<CouponRedeemOutcome?> showCouponRedeemPinDialog({
   required BuildContext context,
   required UserCoupon coupon,
@@ -68,6 +70,7 @@ Future<CouponRedeemOutcome?> showCouponRedeemPinDialog({
     AnalyticsEvents.couponUseScreenView,
     parameters: {
       AnalyticsEvents.paramCouponCode: coupon.code,
+      AnalyticsEvents.paramCouponTypeCode: coupon.couponTypeCode,
       if (restaurantId != null) AnalyticsEvents.paramRestaurantId: restaurantId,
       AnalyticsEvents.paramFromScreen: fromScreen,
       AnalyticsEvents.paramCouponIssueSource:
@@ -117,7 +120,8 @@ class _RedeemPinDialog extends StatefulWidget {
     this.initialAddStamp = false,
   });
 
-  /// QR 재방문에서 "쿠폰 쓰고 스탬프도 찍기"로 들어왔을 때 스탬프 적립을 미리 켠다.
+  /// QR 시트의 "쿠폰 쓰고 스탬프도 찍기"로 들어왔다 = 스탬프가 있는 매장이다.
+  /// 스탬프 현황을 못 불러와도 개수 단계를 연다.
   final bool initialAddStamp;
 
   final UserCoupon coupon;
@@ -131,7 +135,7 @@ class _RedeemPinDialog extends StatefulWidget {
   State<_RedeemPinDialog> createState() => _RedeemPinDialogState();
 }
 
-enum _RedeemPhase { input, done }
+enum _RedeemPhase { input, stamp, done }
 
 class _RedeemPinDialogState extends State<_RedeemPinDialog> {
   static const Color _primary = Color(0xFF4F46E5);
@@ -144,33 +148,46 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
   static const Color _redBg = Color(0xFFFDECEC);
 
   String _pin = '';
-  // 쿠폰 사용 자체가 이미 마일리지(COUPON_USE)를 적립하므로, 기본값을 꺼 둬서
-  // 스탬프 적립(STAMP_VISIT)까지 얹혀 100+100=200으로 이중 적립되지 않게 한다.
-  // 점주가 방문 스탬프도 별도로 인정해 줄 때만 명시적으로 켜서 쓴다. (10/2 결정 7)
-  bool _addStamp = false;
-  int _stampCount = 1;
   String? _error;
   int? _attemptsLeft;
   bool _locked = false;
   bool _isLoading = false;
   AffiliateRestaurantSummary? _pickedStore;
 
-  // 사용 완료 단계: 쿠폰은 이미 사용됐고, "스탬프도 찍을까요?"를 묻는다.
-  // 직원이 방금 입력한 PIN을 이 화면 안에서만 잠깐 들고 있다가 적립에 한 번 쓰고 버린다.
+  // PIN이 맞아 쿠폰은 이미 사용됐고, 스탬프 개수 → 사용 완료 순서로 넘어간다.
+  // 직원이 방금 입력한 PIN은 개수 단계가 끝날 때까지만 들고 있다가 버린다.
   _RedeemPhase _phase = _RedeemPhase.input;
   String? _usedPin;
   int? _doneRestaurantId;
   UserCoupon? _doneBonusCoupon;
   DateTime? _doneAt;
   bool _stampBusy = false;
-  String? _stampPromptError;
+  String? _stampError;
+  int _stampCount = 1;
+  StampActionResult? _stampResult;
+  // 적립 요청이 시간 초과 — 찍혔는지 모른다. 두 번 찍힐 수 있어 다시 시도는 두지 않는다.
+  String? _stampUnknownText;
+
+  /// 이 매장에 스탬프 판이 있는지. PIN을 누르는 동안 미리 불러와 둔다. 모르면 null.
+  Future<bool?>? _stampBoardCheck;
 
   @override
   void initState() {
     super.initState();
-    // 기본값은 꺼짐(결정 7). 원격 설정으로만 바꿀 수 있고, QR 재방문 "함께 쓰기"는 항상 켠다.
-    _addStamp = widget.initialAddStamp ||
-        RemoteText.boolValue('coupon_use_with_stamp_default');
+    final id = widget.restaurantId;
+    if (id != null) _stampBoardCheck = _hasStampBoard(id);
+  }
+
+  /// 매장 상세가 스탬프 판을 그리는 조건(칸 수 > 0)과 같다.
+  static Future<bool?> _hasStampBoard(int restaurantId) async {
+    try {
+      final status =
+          await CouponService.fetchStampStatus(restaurantId: restaurantId)
+              .timeout(const Duration(seconds: 5));
+      return status.boardLength > 0;
+    } catch (_) {
+      return null;
+    }
   }
 
   bool get _needsStorePick => widget.restaurantId == null;
@@ -247,10 +264,10 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
       parameters: {
         AnalyticsEvents.paramFromScreen: widget.fromScreen,
         AnalyticsEvents.paramCouponCode: widget.coupon.code,
+        AnalyticsEvents.paramCouponTypeCode: widget.coupon.couponTypeCode,
         AnalyticsEvents.paramRestaurantId: targetId,
         AnalyticsEvents.paramCouponIssueSource:
             widget.couponIssueSource ?? widget.coupon.couponIssueSource,
-        AnalyticsEvents.paramWithStamp: _addStamp ? 1 : 0,
       },
     );
 
@@ -266,6 +283,7 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
         parameters: {
           AnalyticsEvents.paramFromScreen: widget.fromScreen,
           AnalyticsEvents.paramCouponCode: widget.coupon.code,
+          AnalyticsEvents.paramCouponTypeCode: widget.coupon.couponTypeCode,
           AnalyticsEvents.paramRestaurantId: targetId,
           AnalyticsEvents.paramFailReason: redeem.failReason ?? 'unknown',
           AnalyticsEvents.paramCouponIssueSource:
@@ -287,6 +305,7 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
       parameters: {
         AnalyticsEvents.paramFromScreen: widget.fromScreen,
         AnalyticsEvents.paramCouponCode: widget.coupon.code,
+        AnalyticsEvents.paramCouponTypeCode: widget.coupon.couponTypeCode,
         AnalyticsEvents.paramRestaurantId: targetId,
         AnalyticsEvents.paramRestaurantName: _storeName ?? '',
         AnalyticsEvents.paramCouponIssueSource:
@@ -294,120 +313,90 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
       },
     );
 
-    // 스탬프 체크 없이 쓴 경우: 바로 닫지 않고 "스탬프도 찍을까요?"로 이어 준다.
-    if (!_addStamp) {
-      setState(() {
-        _phase = _RedeemPhase.done;
-        _usedPin = pin;
-        _doneRestaurantId = targetId;
-        _doneBonusCoupon = redeem.result?.bonusCoupon;
-        _doneAt = DateTime.now();
-        _isLoading = false;
-        _pin = '';
-      });
-      // 같은 라우트 안의 단계 전환이라 자동 screen_view 가 없다. 사용 완료 화면을 직접 남긴다.
-      AnalyticsLogger.logScreen(ScreenIds.couponDone);
-      return;
-    }
-
-    StampActionResult? stampResult;
-    String? stampError;
-    var stampResultUnknown = false;
-    if (_addStamp) {
-      final stamp = await CouponService.addStamp(
-        restaurantId: targetId,
-        pin: pin,
-        count: _stampCount,
-      );
-      if (stamp.isSuccess) {
-        stampResult = stamp.result;
-        final added = stampResult?.added ?? _stampCount;
-        AnalyticsLogger.logEvent(
-          AnalyticsEvents.stampIssued,
-          parameters: {
-            AnalyticsEvents.paramRestaurantId: targetId,
-            AnalyticsEvents.paramRestaurantName: _storeName ?? '',
-            AnalyticsEvents.paramStampCountAfter: stampResult?.current ?? 0,
-            AnalyticsEvents.paramStampAddedCount: added,
-          },
-        );
-      } else {
-        stampError = stamp.errorMessage ?? '스탬프를 적립하지 못했어요.';
-        stampResultUnknown = stamp.resultUnknown;
-      }
-    }
-
+    // 쿠폰은 여기서 이미 사용됐다. 스탬프가 있는 매장이면 직원이 개수를 고르고,
+    // 없는 매장(또는 끝내 확인하지 못한 매장)은 그대로 사용 완료로 넘어간다.
+    final hasStamp = await _stampBoardCheck ??
+        await _hasStampBoard(targetId) ??
+        widget.initialAddStamp;
     if (!mounted) return;
-    Navigator.of(context).pop(
-      CouponRedeemOutcome(
-        redeemed: true,
-        restaurantId: targetId,
-        addStampRequested: _addStamp,
-        stampCount: _stampCount,
-        stampResult: stampResult,
-        stampError: stampError,
-        stampResultUnknown: stampResultUnknown,
-        bonusCoupon: redeem.result?.bonusCoupon,
-        restaurantName: _storeName,
-      ),
-    );
+    setState(() {
+      _phase = hasStamp ? _RedeemPhase.stamp : _RedeemPhase.done;
+      _usedPin = hasStamp ? pin : null;
+      _doneRestaurantId = targetId;
+      _doneBonusCoupon = redeem.result?.bonusCoupon;
+      _doneAt = DateTime.now();
+      _isLoading = false;
+      _pin = '';
+    });
+    // 같은 라우트 안의 단계 전환이라 자동 screen_view 가 없다. 직접 남긴다.
+    AnalyticsLogger.logScreen(
+        hasStamp ? ScreenIds.couponStamp : ScreenIds.couponDone);
   }
 
-  CouponRedeemOutcome _doneOutcome({
-    StampActionResult? stampResult,
-    String? stampError,
-    bool stampRequested = false,
-  }) =>
-      CouponRedeemOutcome(
-        redeemed: true,
-        restaurantId: _doneRestaurantId ?? widget.restaurantId ?? 0,
-        addStampRequested: stampRequested,
-        stampCount: _stampCount,
-        stampResult: stampResult,
-        stampError: stampError,
-        bonusCoupon: _doneBonusCoupon,
-        restaurantName: _storeName,
-      );
-
-  /// "괜찮아요" / 닫기. 쿠폰은 이미 사용됐으므로 취소(null)가 아니라 사용 결과를 돌려준다.
-  void _doneSkip() {
-    if (_stampBusy) return;
+  void _logStampChoice(String action, {int? count}) {
     AnalyticsLogger.logEvent(
       AnalyticsEvents.couponDoneStampPrompt,
       parameters: {
         AnalyticsEvents.paramCouponCode: widget.coupon.code,
-        AnalyticsEvents.paramAction: 'skip',
+        AnalyticsEvents.paramCouponTypeCode: widget.coupon.couponTypeCode,
+        AnalyticsEvents.paramAction: action,
+        if (count != null) AnalyticsEvents.paramCount: count,
       },
     );
-    _usedPin = null;
-    Navigator.of(context).pop(_doneOutcome());
   }
 
-  Future<void> _doneAddStamp() async {
+  void _goDone() {
+    _usedPin = null;
+    setState(() {
+      _phase = _RedeemPhase.done;
+      _stampBusy = false;
+    });
+    AnalyticsLogger.logScreen(ScreenIds.couponDone);
+  }
+
+  /// "이번에는 안 찍기" / 뒤로가기. 쿠폰은 이미 사용됐으므로 사용 완료로 간다.
+  void _skipStamp() {
+    if (_stampBusy) return;
+    _logStampChoice('skip');
+    _goDone();
+  }
+
+  Future<void> _confirmStamp(int count) async {
     final pin = _usedPin;
     final targetId = _doneRestaurantId;
     if (pin == null || targetId == null || _stampBusy) return;
     setState(() {
       _stampBusy = true;
-      _stampPromptError = null;
+      _stampError = null;
+      _stampCount = count;
     });
-    AnalyticsLogger.logEvent(
-      AnalyticsEvents.couponDoneStampPrompt,
-      parameters: {
-        AnalyticsEvents.paramCouponCode: widget.coupon.code,
-        AnalyticsEvents.paramAction: 'add_stamp',
-      },
-    );
+    _logStampChoice('add_stamp', count: count);
     final stamp = await CouponService.addStamp(
       restaurantId: targetId,
       pin: pin,
-      count: _stampCount,
+      count: count,
     );
     if (!mounted) return;
     if (!stamp.isSuccess) {
+      final message = stamp.errorMessage ?? '스탬프를 적립하지 못했어요.';
+      AnalyticsLogger.logEvent(
+        AnalyticsEvents.stampAddFailed,
+        parameters: {
+          AnalyticsEvents.paramRestaurantId: targetId,
+          AnalyticsEvents.paramRestaurantName: _storeName ?? '',
+          AnalyticsEvents.paramFailReason:
+              stamp.errorCode ?? 'http_${stamp.statusCode ?? 0}',
+          AnalyticsEvents.paramCount: count,
+        },
+      );
+      if (stamp.resultUnknown) {
+        _stampUnknownText = message;
+        _goDone();
+        return;
+      }
       setState(() {
         _stampBusy = false;
-        _stampPromptError = stamp.errorMessage ?? '스탬프를 적립하지 못했어요.';
+        _stampError = message;
       });
       return;
     }
@@ -418,21 +407,81 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
         AnalyticsEvents.paramRestaurantId: targetId,
         AnalyticsEvents.paramRestaurantName: _storeName ?? '',
         AnalyticsEvents.paramStampCountAfter: result?.current ?? 0,
-        AnalyticsEvents.paramStampAddedCount: result?.added ?? _stampCount,
+        AnalyticsEvents.paramStampAddedCount: result?.added ?? count,
       },
     );
-    _usedPin = null;
+    _stampResult = result;
+    _goDone();
+  }
+
+  /// 사용 완료 화면의 "확인" / 닫기.
+  void _finish() {
     Navigator.of(context).pop(
-      _doneOutcome(stampResult: result, stampRequested: true),
+      CouponRedeemOutcome(
+        redeemed: true,
+        restaurantId: _doneRestaurantId ?? widget.restaurantId ?? 0,
+        addStampRequested: _stampResult != null || _stampUnknownText != null,
+        stampCount: _stampCount,
+        stampResult: _stampResult,
+        stampError: _stampUnknownText,
+        stampResultUnknown: _stampUnknownText != null,
+        bonusCoupon: _doneBonusCoupon,
+        restaurantName: _storeName,
+      ),
     );
   }
+
+  /// 사용 완료 화면의 스탬프 줄. 안 찍었거나 스탬프가 없는 매장이면 null.
+  ({String title, String? sub})? get _stampDoneText {
+    final unknown = _stampUnknownText;
+    if (unknown != null) return (title: '스탬프 적립을 확인하지 못했어요', sub: unknown);
+    final r = _stampResult;
+    if (r == null) return null;
+    final rewarded = r.rewardCoupons.isNotEmpty ||
+        r.rewardCouponCodes.isNotEmpty ||
+        (r.rewardCouponCode?.isNotEmpty ?? false);
+    return (
+      title: '스탬프 ${r.added > 0 ? r.added : _stampCount}개 적립',
+      sub: rewarded
+          ? '리워드 쿠폰이 쿠폰함에 도착했어요'
+          : (r.target > 0 ? '지금 ${r.current} / ${r.target}' : null),
+    );
+  }
+
+  Widget _buildStampStep() => Scaffold(
+        backgroundColor: _bg,
+        appBar: AppBar(
+          backgroundColor: _bg,
+          surfaceTintColor: _bg,
+          elevation: 0,
+          centerTitle: true,
+          automaticallyImplyLeading: false,
+          title: const Text(
+            '스탬프 적립',
+            style: TextStyle(
+              fontFamily: 'Pretendard',
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: _ink,
+            ),
+          ),
+        ),
+        body: StampCountStep(
+          restaurantName: _storeName,
+          checkedLabel: '쿠폰 확인',
+          busy: _stampBusy,
+          error: _stampError,
+          onConfirm: _confirmStamp,
+          onSkip: _skipStamp,
+        ),
+      );
 
   Widget _buildDone() {
     final points = AppConfigService.mileageCouponUsePoints;
     final at = _doneAt ?? DateTime.now();
     final time =
         '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
-    final max = AppConfigService.stampMaxPerScan;
+    final stamp = _stampDoneText;
     return Scaffold(
       backgroundColor: _bg,
       appBar: AppBar(
@@ -442,7 +491,7 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
         automaticallyImplyLeading: false,
         leading: IconButton(
           icon: const Icon(Icons.close_rounded, color: _ink),
-          onPressed: _stampBusy ? null : _doneSkip,
+          onPressed: _finish,
         ),
       ),
       body: SafeArea(
@@ -509,147 +558,31 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
                   ),
                 ),
               ],
+              if (stamp != null) ...[
+                const SizedBox(height: 28),
+                _stampDoneCard(stamp.title, stamp.sub),
+              ],
               const Spacer(),
-              Container(
+              const SizedBox(height: 20),
+              SizedBox(
                 width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: [
-                    BoxShadow(
-                      color: _ink.withOpacity(0.08),
-                      blurRadius: 24,
-                      offset: const Offset(0, 10),
+                child: ElevatedButton(
+                  onPressed: _finish,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _primary,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(54),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
                     ),
-                  ],
-                ),
-                child: Column(
-                  children: [
-                    const Text(
-                      '스탬프도 찍을까요?',
-                      style: TextStyle(
-                        fontFamily: 'Pretendard',
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        color: _ink,
-                      ),
+                    textStyle: const TextStyle(
+                      fontFamily: 'Pretendard',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
                     ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      '방금 입력한 PIN으로 바로 적립돼요',
-                      style: TextStyle(
-                        fontFamily: 'Pretendard',
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: _sub,
-                      ),
-                    ),
-                    if (max > 1) ...[
-                      const SizedBox(height: 14),
-                      const Text(
-                        '몇 명이 함께 결제했나요?',
-                        style: TextStyle(
-                          fontFamily: 'Pretendard',
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: _sub,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: List.generate(max, (i) {
-                          final n = i + 1;
-                          final selected = n == _stampCount;
-                          return Expanded(
-                            child: Padding(
-                              padding:
-                                  EdgeInsets.only(right: i == max - 1 ? 0 : 8),
-                              child: GestureDetector(
-                                onTap: _stampBusy
-                                    ? null
-                                    : () => setState(() => _stampCount = n),
-                                child: Container(
-                                  height: 40,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: selected ? _primary : _lav,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Text(
-                                    '$n명',
-                                    style: TextStyle(
-                                      fontFamily: 'Pretendard',
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w800,
-                                      color: selected ? Colors.white : _ink,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        }),
-                      ),
-                    ],
-                    if (_stampPromptError != null) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        _stampPromptError!,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontFamily: 'Pretendard',
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: _red,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 14),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: _stampBusy ? null : _doneAddStamp,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: _primary,
-                          foregroundColor: Colors.white,
-                          disabledBackgroundColor: const Color(0xFFC7C3F5),
-                          minimumSize: const Size.fromHeight(50),
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          textStyle: const TextStyle(
-                            fontFamily: 'Pretendard',
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        child: _stampBusy
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Text('스탬프 찍기'),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: _stampBusy ? null : _doneSkip,
-                      child: const Text(
-                        '괜찮아요',
-                        style: TextStyle(
-                          fontFamily: 'Pretendard',
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: _sub,
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
+                  child: const Text('확인'),
                 ),
               ),
             ],
@@ -660,14 +593,69 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
     );
   }
 
+  Widget _stampDoneCard(String title, String? sub) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: _line),
+        ),
+        child: Row(
+          children: [
+            Image.asset('assets/images/stamp/stamp_filled.png',
+                width: 44, height: 44),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontFamily: 'Pretendard',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: _ink,
+                    ),
+                  ),
+                  if (sub != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      sub,
+                      style: const TextStyle(
+                        fontFamily: 'Pretendard',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        height: 1.4,
+                        color: _sub,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
-    if (_phase == _RedeemPhase.done) {
-      // 쿠폰은 이미 사용됐으니 뒤로가기도 "취소"가 아니라 "스탬프는 괜찮아요"로 처리한다.
+    // 쿠폰은 이미 사용됐으니 뒤로가기도 "취소"가 아니라 다음 단계·완료로 처리한다.
+    if (_phase == _RedeemPhase.stamp) {
       return PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) _doneSkip();
+          if (!didPop) _skipStamp();
+        },
+        child: _buildStampStep(),
+      );
+    }
+    if (_phase == _RedeemPhase.done) {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _finish();
         },
         child: _buildDone(),
       );
@@ -711,12 +699,11 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
                         enabled: !_isLoading,
                         onSelected: (store) => setState(() {
                           _pickedStore = store;
+                          _stampBoardCheck = _hasStampBoard(store.id);
                           _error = null;
                         }),
                       ),
                     ],
-                    const SizedBox(height: 18),
-                    _stampSection(),
                     if (widget.notes != null && widget.notes!.isNotEmpty) ...[
                       const SizedBox(height: 14),
                       _notesBox(widget.notes!),
@@ -891,100 +878,6 @@ class _RedeemPinDialogState extends State<_RedeemPinDialog> {
         fontSize: 12,
         fontWeight: FontWeight.w500,
         color: _sub,
-      ),
-    );
-  }
-
-  Widget _stampSection() {
-    final max = AppConfigService.stampMaxPerScan;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(14, 6, 10, 6),
-      decoration: BoxDecoration(
-        color: _lav,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  '스탬프도 함께 적립',
-                  style: TextStyle(
-                    fontFamily: 'Pretendard',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: _ink,
-                  ),
-                ),
-              ),
-              Switch.adaptive(
-                value: _addStamp,
-                activeTrackColor: _primary,
-                onChanged:
-                    _isLoading ? null : (v) => setState(() => _addStamp = v),
-              ),
-            ],
-          ),
-          if (_addStamp) ...[
-            const Text(
-              '몇 명이 함께 결제했나요?',
-              style: TextStyle(
-                fontFamily: 'Pretendard',
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: _sub,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: List.generate(max, (i) {
-                final n = i + 1;
-                final selected = n == _stampCount;
-                return Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(right: i == max - 1 ? 4 : 8),
-                    child: GestureDetector(
-                      onTap: _isLoading
-                          ? null
-                          : () => setState(() => _stampCount = n),
-                      child: Container(
-                        height: 40,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: selected ? _primary : Colors.white,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          '$n명',
-                          style: TextStyle(
-                            fontFamily: 'Pretendard',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            color: selected ? Colors.white : _ink,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '스탬프 $_stampCount개가 함께 적립돼요.',
-              style: const TextStyle(
-                fontFamily: 'Pretendard',
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: _primary,
-              ),
-            ),
-            const SizedBox(height: 8),
-          ],
-        ],
       ),
     );
   }

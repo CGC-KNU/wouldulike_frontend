@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:new1/config/analytics_events.dart';
 import 'package:new1/coupon/limited_coupon_pick_sheet.dart';
 import 'package:new1/services/api_client.dart';
+import 'package:new1/services/coupon_code_origin.dart';
 import 'package:new1/services/coupon_service.dart';
 import 'package:new1/services/deep_link_service.dart';
 import 'package:new1/widgets/coupon_issued_dialog.dart';
@@ -44,11 +45,13 @@ class ReferralSheetResult {
 /// [autoSubmit] 이면 열자마자 받기까지 한다 — 링크·QR 은 「바로 발급」(1216 결정).
 /// 받기에 실패하면(없는 코드·마감 등) 창이 코드와 이유를 보여 준 채 남는다.
 /// [claimSource] 는 GA4 coupon_claim 의 source — 손으로 넣으면 referral_code_sheet, 링크·QR 이면 code_link.
+/// [linkSource] 는 같은 기록의 link_source — 링크의 src(code_link · code_qr), 손으로 넣으면 manual.
 Future<ReferralSheetResult?> presentReferralCodeSheet(
   BuildContext context, {
   String? initialCode,
   bool autoSubmit = false,
   String claimSource = 'referral_code_sheet',
+  String linkSource = 'manual',
 }) async {
   final result = await showModalBottomSheet<ReferralSheetResult>(
     context: context,
@@ -61,6 +64,7 @@ Future<ReferralSheetResult?> presentReferralCodeSheet(
       initialCode: initialCode,
       autoSubmit: autoSubmit,
       claimSource: claimSource,
+      linkSource: linkSource,
     ),
   );
   if (!context.mounted || result == null) return result;
@@ -75,6 +79,7 @@ Future<ReferralSheetResult?> presentReferralCodeSheet(
         screen: DeepLinkScreen.couponCode,
         couponCode: result.enteredCode,
         couponClaimSource: claimSource,
+        couponLinkSource: linkSource,
       ),
       () => navigator.pushNamed('/login'),
     );
@@ -137,11 +142,13 @@ class ReferralCodeSheet extends StatefulWidget {
     this.initialCode,
     this.autoSubmit = false,
     this.claimSource = 'referral_code_sheet',
+    this.linkSource = 'manual',
   });
 
   final String? initialCode;
   final bool autoSubmit;
   final String claimSource;
+  final String linkSource;
 
   @override
   State<ReferralCodeSheet> createState() => ReferralCodeSheetState();
@@ -229,6 +236,14 @@ class ReferralCodeSheetState extends State<ReferralCodeSheet> {
       final copy = referralIssuedCopy(accepted);
       final selectOffer = accepted.selectOffer;
       if (selectOffer != null && selectOffer.needsSelection) {
+        // 실제로 받는 건 매장을 고른 뒤라, 들어온 길을 그때까지 넘긴다.
+        await CouponCodeOrigin.save(
+          selectOffer.couponTypeCode,
+          CouponCodeOrigin(
+            entryCode: code.toUpperCase(),
+            linkSource: widget.linkSource,
+          ),
+        );
         if (!mounted) return;
         closed = true;
         Navigator.of(context).pop(
@@ -252,16 +267,20 @@ class ReferralCodeSheetState extends State<ReferralCodeSheet> {
       // 사용자가 코드를 넣고 「쿠폰 받기」를 눌러 **성공한** 순간.
       // 9월 발급 780건 중 489건이 이 경로의 자동 지급이었고 그중 쓰인 건 1장이다.
       // coupon_issued(지갑에 보였다)로는 그 둘을 못 가리므로 여기서 따로 찍는다.
-      for (final code in accepted.issuedCouponCodes) {
-        if (code.trim().isEmpty) continue;
+      for (final issued in accepted.issuedCouponCodes) {
+        if (issued.trim().isEmpty) continue;
         AnalyticsLogger.logEvent(
           AnalyticsEvents.couponClaim,
           parameters: {
-            AnalyticsEvents.paramCouponCode: code,
+            AnalyticsEvents.paramCouponCode: issued,
             // 추천코드 쿠폰은 식당이 정해져 있지 않을 수 있다 — 없으면 뺀다.
             if (coupon?.restaurantId != null)
               AnalyticsEvents.paramRestaurantId: coupon!.restaurantId,
             AnalyticsEvents.paramSource: widget.claimSource,
+            AnalyticsEvents.paramLinkSource: widget.linkSource,
+            // 친구 초대 코드는 개인에게 묶인 값이라 남기지 않는다.
+            if (accepted.isEvent)
+              AnalyticsEvents.paramEntryCode: code.toUpperCase(),
           },
         );
       }
