@@ -1,4 +1,5 @@
-/// 혜택 한 건 → 그림. 목업 「혜택아이콘_모음집_1224」의 규칙(rules.py)과 그림 목록을 그대로 옮긴 것.
+/// 혜택 한 건 → 그림. 목업 「혜택아이콘_모음집_1224」의 규칙(rules.py)과 그림 목록을 옮기고
+/// 1229 에 가구 · 우유 · 가전 그림 3개를 더한 것.
 ///
 /// 허브가 `icon` 칸을 보내면 그것을 쓰고, 없으면 글에서 고른다. **차례가 규칙이다** — 위에서부터 먼저 맞는 것.
 library;
@@ -40,6 +41,7 @@ const Map<String, int> damoaIconTiles = {
   'tea': 0xFFFFF4D6,
   'bubbletea': 0xFFF3E8FF,
   'drink': 0xFFE7F5EC,
+  'dairy': 0xFFE0F2FE,
   'beer': 0xFFFFF4D6,
   'wine': 0xFFF3E8FF,
   'movie': 0xFFEEF4FF,
@@ -77,6 +79,8 @@ const Map<String, int> damoaIconTiles = {
   'calendar': 0xFFE7F5EC,
   'tumbler': 0xFFFDECEC,
   'home': 0xFFE0F2FE,
+  'interior': 0xFFE8F5EC,
+  'appliance': 0xFFF3E8FF,
   'mart': 0xFFFFF4D6,
   'health': 0xFFE7F5EC,
   'pet': 0xFFFFF4D6,
@@ -133,7 +137,7 @@ final List<(String, RegExp)> _items = [
   ('point', RegExp(r'CJ ONE')),
   ('gift', RegExp(r'선물 교환|기프트위크')),
   ('subscription', RegExp(r'G마켓 (?:멤버십 쇼핑|큐레이터)')),
-  ('life', RegExp(r'삼성스토어')),
+  ('appliance', RegExp(r'삼성스토어|삼세페|다이슨|(?:^| )가전|세탁기|냉장고|청소기')),
   ('job', RegExp(r'이력서|청년 ?인턴|시급')),
   ('suit', RegExp(r'면접 ?정장')),
   ('counsel', RegExp(r'상담|멘토링|컨설팅')),
@@ -162,6 +166,7 @@ final List<(String, RegExp)> _items = [
   ('chips', RegExp(r'과자|초콜릿|초코파이|유물Z|초판제과|슬라이스 치즈|감자칩|오징어집')),
   ('sushi', RegExp(r'방어회|생연어|물회|초밥|스시')),
   ('meat', RegExp(r'보쌈|이차돌|우삼겹|스테이크|삼겹살|살치살|폭립|갈비(?!비빔밥)|한우|플래터|족발|바베큐|포차 직화|안주')),
+  ('dairy', RegExp(r'요거트(?!맛)|그릭타임|우유(?!.*(?:빵|도넛|크림))')),
   ('fruit', RegExp(r'딸기|감귤|사과|과일')),
   ('lunchbox', RegExp(r'도시락|삼각김밥|간편식|비빔밥|냉장밥')),
   ('rice', RegExp(r'백미밥|달걀|덮밥|해쉬브라운')),
@@ -197,12 +202,12 @@ final List<(String, RegExp)> _items = [
   ('skincare', RegExp(r'(?<!BB)크림(?!빵|치즈)|세럼|마스크|로션|토리든|이즈앤트리|넘버즈인|메디큐브|스킨케어|에스테틱|믹순|아이소이|프라나롬')),
   ('beauty', RegExp(r'롬앤|올리브영|올영|에뛰드|립(?:세럼|케어|밤|스틱)|(?:^| )립 (?!플)|틴트|세럼|크림(?!빵)|마스크|넘버즈인|이즈앤트리|믹순|오호라|데싱디바|바닐라코|아이소이|뷰티|로션|에스테틱|동국제약|맨즈(?!핏)|포밍뮤즈|탈취')),
   ('jewelry', RegExp(r'주얼리|반지|스톤헨지|목걸이|시계')),
-  ('home', RegExp(r'침구')),
+  ('interior', RegExp(r'침구|오늘의집|가구|인테리어')),
   ('bag', RegExp(r'가방|백팩|토트백|쇼퍼백|짐백|잡화')),
   ('outer', RegExp(r'후리스|아우터|패딩|코트|점퍼|자켓|재킷|방한')),
   ('shoes', RegExp(r'신발|킥스|ABC마트|슈마커')),
   ('clothes', RegExp(r'스파오|스컬프터|하이츠|셀렉트샵|W컨셉|유니클로|무신사|무탠다드|29CM|지그재그|에이블리|펜필드|루시드|후리스|아우터|slow.and|슬로우앤드|SSF|패딩|데님|니트|코트|점퍼|KREAM|HAGO|로엠|하고하우스|마르디|르셉템버|오아이오아이|헤인트|파자마')),
-  ('home', RegExp(r'화장지|수거함|생필품|티슈|침구|오늘의집|소독|가구')),
+  ('home', RegExp(r'화장지|수거함|생필품|티슈|소독')),
   ('phone', RegExp(r'KT |LG U|헬로비전|통신요금|요금제|데이터|모바일 .*(개통|가입|LTE|납부)')),
   ('house', RegExp(r'전세|월세|전월세|주거|청년주택|희망주택|기숙사|공공분양|임대|이사비|중개수수료|무주택')),
   ('class', RegExp(r'특강|교육|부트캠프|원데이 ?클래스|수강료|강좌|직업훈련')),
