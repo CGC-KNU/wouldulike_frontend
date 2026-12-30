@@ -1,6 +1,6 @@
 # Uncomment this line to define a global platform for your project
 # Firebase 및 최신 플러터 플러그인 권장 최소 버전
-platform :ios, '13.0'
+platform :ios, '15.0'
 
 # Swift Pod(FirebaseCoreInternal 등)이 모듈이 없는 Obj‑C 의존성(GoogleUtilities)을
 # static library 방식에서 사용할 수 있도록 모듈 헤더를 생성

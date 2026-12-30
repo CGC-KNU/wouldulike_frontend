@@ -1,48 +1,28 @@
 import Flutter
 import UIKit
-import UserNotifications
+import firebase_messaging
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    GeneratedPluginRegistrant.register(with: self)
-    let launched = super.application(
-      application,
-      didFinishLaunchingWithOptions: launchOptions
-    )
-    _clearAppIconBadge(application)
-    _registerDeviceInfoChannel()
-    return launched
+    // 장면 방식에서는 플러그인이 이 함수가 끝난 뒤에 등록된다. 알림 담당은 끝나기 전에
+    // 정해 둬야 앱이 꺼진 상태에서 누른 알림을 놓치지 않는다.
+    FLTFirebaseMessagingPlugin.configureNotificationCenterDelegate()
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
-  override func applicationDidBecomeActive(_ application: UIApplication) {
-    super.applicationDidBecomeActive(application)
-    _clearAppIconBadge(application)
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    _registerDeviceInfoChannel(messenger: engineBridge.applicationRegistrar.messenger())
   }
 
-  /// 홈 화면 앱 아이콘의 알림 숫자 배지를 지운다.
-  private func _clearAppIconBadge(_ application: UIApplication) {
-    application.applicationIconBadgeNumber = 0
-    if #available(iOS 16.0, *) {
-      UNUserNotificationCenter.current().setBadgeCount(0)
-    }
-  }
-
-  private func _registerDeviceInfoChannel() {
-    guard let controller = window?.rootViewController as? FlutterViewController else {
-      // Root controller might not be ready at didFinish; retry shortly.
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-        self?._registerDeviceInfoChannel()
-      }
-      return
-    }
-
+  private func _registerDeviceInfoChannel(messenger: FlutterBinaryMessenger) {
     let deviceChannel = FlutterMethodChannel(
       name: "app/device_info",
-      binaryMessenger: controller.binaryMessenger
+      binaryMessenger: messenger
     )
     deviceChannel.setMethodCallHandler { call, result in
       if call.method == "isSimulator" {

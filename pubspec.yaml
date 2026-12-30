@@ -46,16 +46,16 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   shared_preferences: ^2.5.2
-  firebase_core: ^2.28.0
-  firebase_analytics: ^10.10.7
-  firebase_messaging: ^14.7.2
-  app_links: ^3.5.0
+  firebase_core: ^5.1.0
+  firebase_analytics: ^13.2.0
+  firebase_messaging: ^17.2.0
+  app_links: ^7.0.0
   app_settings: ^5.1.1
-  google_mobile_ads: 6.0.0
+  google_mobile_ads: ^9.2.0
   sign_in_with_apple: ^6.0.0
   in_app_update: ^4.2.5
   package_info_plus: ^9.0.1
-  firebase_remote_config: ^4.4.0
+  firebase_remote_config: ^7.2.0
   flutter_naver_map: ^1.4.4
   geolocator: ^14.0.2
   path_provider: ^2.1.6

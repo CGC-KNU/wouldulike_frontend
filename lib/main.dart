@@ -15,7 +15,6 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'login_screen.dart';
 import 'profile_setup_screen.dart';
 import 'package:kakao_flutter_sdk_user/kakao_flutter_sdk_user.dart';
-import 'package:app_links/app_links.dart';
 import 'package:flutter/services.dart';
 import 'package:in_app_update/in_app_update.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -32,6 +31,7 @@ import 'services/remote_text_service.dart';
 import 'utils/analytics_navigator_observer.dart';
 import 'services/auth_service.dart';
 import 'services/deep_link_service.dart';
+import 'services/launch_links.dart';
 import 'services/user_service.dart';
 import 'config/screen_ids.dart';
 import 'consent/consent_screens.dart';
@@ -185,24 +185,11 @@ Future<void> main() async {
     final origin = await KakaoSdk.origin;
     debugPrint('[Kakao] origin (key hash): $origin');
   } catch (_) {}
-  final appLinks = AppLinks();
   // Listen for deep links such as the Kakao login redirect.
-  appLinks.uriLinkStream.listen((Uri? uri) {
-    if (uri != null) {
-      debugPrint('Deep link received: $uri');
-      DeepLinkService.instance.handleUri(uri);
-    }
+  await listenAppLinks((uri, channel) {
+    debugPrint('Deep link received (${channel.value}): $uri');
+    DeepLinkService.instance.handleUri(uri, channel: channel);
   });
-  try {
-    final initialUri = await appLinks.getInitialAppLink();
-    if (initialUri != null) {
-      debugPrint('Initial deep link: $initialUri');
-      DeepLinkService.instance
-          .handleUri(initialUri, channel: DeepLinkChannel.initialLink);
-    }
-  } on PlatformException {
-    // Ignored: platform not ready for deep links.
-  }
   final prefs = await SharedPreferences.getInstance();
   // 카카오 로그인 플래그가 있으나 JWT가 비어 있으면, UI 없이 refresh-first 복구를 먼저 시도합니다.
   await _tryAutoRecoverSession(prefs);
