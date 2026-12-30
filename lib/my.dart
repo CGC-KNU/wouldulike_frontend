@@ -188,43 +188,45 @@ class _MyScreenState extends State<MyScreen> {
     await _refreshLoginState();
   }
 
+  /// 로그아웃하면 보던 화면을 모두 걷고 로그인 화면으로 간다. MY 에 남으면 다른 탭에 이전 계정의 내용이 그대로 보인다.
   Future<void> _handleKakaoLogout() async {
-    if (_isKakaoLogoutInProgress) return;
-    if (!mounted) return;
+    if (_isKakaoLogoutInProgress || !mounted) return;
+    // 로그아웃하는 동안 MY 가 걷혀도 로그인 화면으로 갈 수 있게 먼저 잡아 둔다.
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final messenger = ScaffoldMessenger.of(context);
     setState(() {
       _isKakaoLogoutInProgress = true;
     });
 
-    String? errorMessage;
-    final prefs = await SharedPreferences.getInstance();
-    final wasKakaoLoggedIn = prefs.getBool('kakao_logged_in') ?? false;
-    // 카카오 로그인 사용자만 카카오 SDK 로그아웃 호출 (애플 로그인 시 불필요)
-    if (wasKakaoLoggedIn) {
-      try {
-        await UserApi.instance.logout();
-      } catch (_) {
-        errorMessage ??= '카카오 로그아웃에 실패했어요. 다시 시도해주세요.';
-      }
-    }
-
     try {
+      final prefs = await SharedPreferences.getInstance();
+      // 카카오 로그인 사용자만 카카오 SDK 로그아웃 호출 (애플 로그인 시 불필요)
+      if (prefs.getBool('kakao_logged_in') ?? false) {
+        try {
+          await UserApi.instance.logout().timeout(const Duration(seconds: 5));
+        } catch (_) {
+          // 카카오 토큰이 이미 만료됐거나 연결이 끊겨도 우리 앱 로그아웃은 그대로 한다.
+        }
+      }
       await AuthService.logout();
     } catch (_) {
-      errorMessage ??= '로그아웃 처리 중 문제가 발생했어요. 다시 시도해주세요.';
+      if (!mounted) return;
+      setState(() {
+        _isKakaoLogoutInProgress = false;
+      });
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('로그아웃 처리 중 문제가 발생했어요. 다시 시도해주세요.'),
+        ),
+      );
+      return;
     }
 
-    await _refreshLoginState();
-
-    if (!mounted) return;
-    setState(() {
-      _isKakaoLogoutInProgress = false;
-    });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(errorMessage ?? '로그아웃이 완료되었어요.'),
-      ),
+    if (!navigator.mounted) return;
+    messenger.showSnackBar(
+      const SnackBar(content: Text('로그아웃이 완료되었어요.')),
     );
+    navigator.pushNamedAndRemoveUntil('/login', (_) => false);
   }
 
   Future<void> _openWithdrawal() async {
